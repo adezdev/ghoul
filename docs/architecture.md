@@ -41,6 +41,27 @@ The deployment pipeline is:
 All network calls have a connect timeout, an overall request timeout and a
 bounded retry count.
 
+## Single instance
+
+The first instance holds a named mutex in the `Local` namespace and opens one
+named pipe. A second instance validates its URI with the core parser, opens
+the pipe, writes the URI and waits for a one byte acknowledgement. The
+acknowledgement keeps the client connected until the server accepts the
+connection, which removes a connect and close race. The server reads one URI
+at a time and ignores invalid input.
+
+Closing the guard sets a stop flag and writes a wake message to its own pipe,
+because the server thread waits in a blocking connect. The server then drops
+the pipe and the mutex handle.
+
+## Registry integration
+
+The `roblox-player` protocol lives under `HKCU\Software\Classes` and the
+uninstall entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ghoul`.
+No administrator rights are used. Uninstall removes a key only when its command
+points at the Ghoul executable, so a registration owned by another program or
+by the official bootstrapper stays in place.
+
 ## Verified service behavior
 
 Checked on 2026-12-09 against the live service.

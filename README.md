@@ -29,7 +29,7 @@ The desktop app lives in `apps/desktop` and builds with `pnpm tauri build`.
 ```
 crates/ghoul-core       domain types, configuration schema, errors
 crates/ghoul-deploy     version lookup, manifests, download, verify, extract
-crates/ghoul-platform   registry, single instance, launch, shortcuts
+crates/ghoul-platform   registry, single instance, process launch
 crates/ghoul-activity   client log tailing and event parsing
 crates/ghoul-presence   Discord rich presence
 crates/ghoul-cli        command line pipeline driver

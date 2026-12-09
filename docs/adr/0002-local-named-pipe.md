@@ -10,15 +10,18 @@ presence and update state stay consistent.
 
 ## Decision
 
-The first instance owns a named mutex for the user session and a named pipe
-server. A later instance writes its launch URI to the pipe and exits. The
-server validates the URI before it starts a launch.
+The first instance owns a named mutex and one named pipe. A later instance
+writes its launch URI to the pipe and waits for a one byte acknowledgement
+before it exits. The acknowledgement keeps the connection open until the
+server accepts it, which avoids a close before connect race.
 
-The pipe name includes the user name so that separate sessions do not collide.
-The pipe accepts one message per connection and has a short timeout.
+The mutex name uses the `Local` namespace. The pipe name includes the user name
+so separate sessions do not collide. The server waits in a blocking connect,
+so the guard wakes it with a local write when the server stops.
 
 ## Consequences
 
 Forwarding depends on both instances running in the same session. A stale pipe
-is removed by the next start. The first instance must process the message off
-the UI thread.
+disappears with the process. The first instance processes messages on a
+dedicated thread and never blocks the UI. The client waits at most two seconds
+for the acknowledgement.

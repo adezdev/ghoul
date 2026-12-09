@@ -21,7 +21,7 @@ Cargo.toml                 workspace, shared package metadata, lints
 xtask/                     repo automation: ci, check, release, setup, hooks
 crates/ghoul-core/         domain types, config schema, errors; no I/O
 crates/ghoul-deploy/       version lookup, manifest, download, verify, extract
-crates/ghoul-platform/     registry, mutex, launch, shortcuts; Windows only
+crates/ghoul-platform/     registry, single instance, process launch; Windows only
 crates/ghoul-activity/     client log tailing and event parsing
 crates/ghoul-presence/     Discord rich presence
 crates/ghoul-cli/          development binary that drives the pipeline
