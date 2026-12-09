@@ -62,6 +62,25 @@ No administrator rights are used. Uninstall removes a key only when its command
 points at the Ghoul executable, so a registration owned by another program or
 by the official bootstrapper stays in place.
 
+## Client activity
+
+The client writes one log per session under `%LOCALAPPDATA%\Roblox\logs`, named
+like `0.750.0.7502041_20261209T164449Z_Player_52EA7_last.log`. Ghoul tails the
+newest file whose name contains `_Player_` and not `_CrashHandler_`.
+
+Verified against client 0.750.0.7502041 on 2026-12-09:
+
+- Join: `[FLog::Output] ! Joining game '<job id>' place <place id> at <address>`.
+- Disconnect: `[FLog::Network] Time to disconnect replication data: <seconds>`.
+- Return to the desktop: `[FLog::SingleSurfaceApp] leaveUGCGameInternal`.
+- A teleport writes a disconnect before the next join. Ghoul emits a leave
+  and then a join, which keeps the state correct without guessing.
+
+The log line prefix carries a timestamp, sequence, thread and level; the parser
+looks only for the stable markers above and ignores unknown lines. The tail
+reads from the start so a client that is already running reports its current
+place, and it switches to a new file when the client restarts.
+
 ## Verified service behavior
 
 Checked on 2026-12-09 against the live service.

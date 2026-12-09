@@ -10,7 +10,13 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-ghoul-core = { path = "../ghoul-core" }
+notify = "8"
+thiserror = "2.0"
+tracing = "0.1"
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"
 
 [lints]
 workspace = true
