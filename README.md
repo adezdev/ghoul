@@ -49,16 +49,21 @@ cargo build --workspace
 cargo xtask ci
 ```
 
-The desktop app builds with:
+Build the desktop app and collect its artifacts with:
 
 ```sh
-cd apps/desktop
-pnpm tauri build
+cargo xtask build --profile all
 ```
 
-Installers land under `target/release/bundle`. A bundle build that creates
-updater artifacts needs the local signing variables described in
-`docs/updater.md`. The private key must never be committed.
+`--profile` takes `debug`, `release`, or `all`. The command builds the Tauri
+app, writes `ghoul-<version>-x64-<profile>.exe` and
+`ghoul-<version>-x64-<profile>-setup.exe` to `dist/debug` or `dist/release`,
+and adds `SHA256SUMS` and `build-info.txt` there. Debug builds have webview
+devtools and debug logs. Release builds read the local signing key from
+`%LOCALAPPDATA%\Ghoul\updater` to sign updater artifacts, or disable them when
+`--no-updater-artifacts` is passed or the key files are missing. The installers
+are NSIS, install for the current user, and download the WebView2 bootstrapper
+when the runtime is absent. The private key must never be committed.
 
 ## Layout
 

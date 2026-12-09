@@ -92,6 +92,29 @@ normalized portable path, so it cannot collide with a normal instance or with
 another portable directory. Normal mode keeps the existing paths and
 registration behavior.
 
+## Build output
+
+`cargo xtask build --profile debug|release|all` builds through
+`pnpm tauri build` and copies the executable and the NSIS installer to
+`dist/<profile>`. Each folder gets `SHA256SUMS` and `build-info.txt`. The
+command removes the previous folder before it starts and builds in a staging
+folder, so a failed run does not leave a success-shaped directory.
+
+The bundle targets NSIS only. Install mode is `currentUser`, so the installer
+does not ask for administrator rights. The WebView2 install mode is
+`downloadBootstrapper` with silent install: Windows 11 already has the runtime,
+and this avoids adding about 127 MB for the offline installer. The tradeoff is
+that a machine without WebView2 and without network access cannot finish the
+install.
+
+Release builds use the workspace release profile (fat LTO, `opt-level = "z"`,
+stripped, aborting panics) and the static C runtime. Debug builds keep debug
+assertions and webview devtools. The release build signs updater artifacts with
+the local key when the files under `%LOCALAPPDATA%\Ghoul\updater` exist. The
+key and its password are passed to the Tauri process through its environment
+only. Missing key files or `--no-updater-artifacts` disable the artifacts for
+that run. Debug builds never create them.
+
 ## Self-update
 
 The updater plugin checks the GitHub release manifest on a normal start with a

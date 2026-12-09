@@ -10,6 +10,13 @@ authors = ["adezdev"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/adezdev/ghoul"
 
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "z"
+strip = true
+panic = "abort"
+
 [workspace.lints.rust]
 missing_docs = "warn"
 rust_2018_idioms = "warn"

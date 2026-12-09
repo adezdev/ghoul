@@ -17,7 +17,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
@@ -28,7 +28,16 @@
     "copyright": "Copyright adezdev",
     "license": "MIT OR Apache-2.0",
     "shortDescription": "Unofficial client bootstrapper for the Roblox Player",
-    "longDescription": "Ghoul installs and updates the official Roblox Player client, handles roblox-player links, and runs from the system tray."
+    "longDescription": "Ghoul installs and updates the official Roblox Player client, handles roblox-player links, and runs from the system tray.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      }
+    }
   },
   "plugins": {
     "updater": {

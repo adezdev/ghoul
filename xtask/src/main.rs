@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 
+mod build;
 mod ci;
 mod commit;
 mod release;
@@ -27,6 +28,7 @@ fn main() -> Result<()> {
         }
         Some((command, rest)) => match command.as_str() {
             "ci" => ci::run(),
+            "build" => build::run(rest),
             "check" => version::check(),
             "setup" => setup(),
             "release" => release::run(rest),
@@ -43,6 +45,7 @@ fn main() -> Result<()> {
 fn help() {
     tracing::info!("usage: cargo xtask <command>");
     tracing::info!("  ci        run the full gate");
+    tracing::info!("  build     build desktop artifacts: --profile debug|release|all");
     tracing::info!("  check     check version locations, lockfile and changelog");
     tracing::info!("  release   cut a local release; optional --level auto|patch|minor|major");
     tracing::info!("  setup     set core.hooksPath to .githooks");

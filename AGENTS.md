@@ -54,11 +54,18 @@ any OS. Windows APIs stay inside `ghoul-platform` behind `cfg(windows)`.
 | Full gate | `cargo xtask ci` |
 | Install hooks | `cargo xtask setup` |
 | Release | `cargo xtask release --level auto` |
-| Desktop bundle | `pnpm tauri build` in `apps/desktop` (set the signing variables from `docs/updater.md`) |
+| Desktop build | `cargo xtask build --profile debug\|release\|all` |
 
 `cargo xtask ci` runs the format check, clippy, tests, docs, `cargo deny
 check`, `typos`, `cargo xtask check`, and the frontend checks when the app
 exists. Treat a failing gate as a blocker for every commit.
+
+`cargo xtask build --profile debug|release|all [--no-updater-artifacts]`
+builds through `pnpm tauri build` and writes `dist/debug` and `dist/release`
+with the executable, the NSIS installer, `SHA256SUMS`, and `build-info.txt`.
+Release builds read the local signing key when it is present and otherwise
+disable updater artifacts. Debug builds never produce updater artifacts. Do
+not commit `dist/`.
 
 The TypeScript IPC bindings in `apps/desktop/src/lib/bindings` are generated
 from the Rust types by `ts-rs` and are not committed. `cargo test` writes them
