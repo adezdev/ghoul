@@ -48,6 +48,28 @@ pub fn uninstall(exe: &Path) -> Result<(), PlatformError> {
     }
 }
 
+/// Enables or disables starting Ghoul when the user signs in.
+///
+/// The entry lives under the current user's Run key, so no administrator
+/// rights are needed. Disabling removes the entry only when it points at this
+/// executable.
+///
+/// # Errors
+///
+/// Returns [`PlatformError::Registry`] if the key cannot be written and
+/// [`PlatformError::Unsupported`] on a non-Windows build.
+pub fn set_launch_at_login(exe: &Path, enabled: bool) -> Result<(), PlatformError> {
+    #[cfg(windows)]
+    {
+        login::set_at(&login::default_key(), exe, enabled)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (exe, enabled);
+        Err(PlatformError::Unsupported)
+    }
+}
+
 /// Returns whether the protocol handler points at this executable.
 ///
 /// # Errors
@@ -63,6 +85,141 @@ pub fn is_registered(exe: &Path) -> Result<bool, PlatformError> {
     {
         let _ = exe;
         Err(PlatformError::Unsupported)
+    }
+}
+
+#[cfg(windows)]
+mod login {
+    use std::io::ErrorKind;
+    use std::path::Path;
+
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
+
+    use crate::PlatformError;
+
+    const VALUE_NAME: &str = "Ghoul";
+
+    pub(super) fn default_key() -> String {
+        r"Software\Microsoft\Windows\CurrentVersion\Run".to_string()
+    }
+
+    pub(super) fn set_at(key: &str, exe: &Path, enabled: bool) -> Result<(), PlatformError> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if enabled {
+            let (run, _) = hkcu
+                .create_subkey(key)
+                .map_err(|source| registry_error(key, source))?;
+            let command = format!("\"{}\"", exe.display());
+            run.set_value(VALUE_NAME, &command)
+                .map_err(|source| registry_error(key, source))?;
+            return Ok(());
+        }
+
+        let run = match hkcu.open_subkey_with_flags(key, KEY_READ | KEY_WRITE) {
+            Ok(run) => run,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(source) => return Err(registry_error(key, source)),
+        };
+        let current: String = match run.get_value(VALUE_NAME) {
+            Ok(value) => value,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(source) => return Err(registry_error(key, source)),
+        };
+        if !owned_by(&current, exe) {
+            tracing::info!("leaving a Ghoul login entry that points elsewhere");
+            return Ok(());
+        }
+        match run.delete_value(VALUE_NAME) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(registry_error(key, source)),
+        }
+    }
+
+    fn owned_by(command: &str, exe: &Path) -> bool {
+        let quoted = format!("\"{}\"", exe.display());
+        command == quoted || command.starts_with(&format!("{quoted} "))
+    }
+
+    fn registry_error(path: &str, source: std::io::Error) -> PlatformError {
+        PlatformError::Registry {
+            path: path.to_string(),
+            source,
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::path::Path;
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        use winreg::RegKey;
+        use winreg::enums::HKEY_CURRENT_USER;
+
+        use super::{VALUE_NAME, set_at};
+
+        struct TempKey {
+            path: String,
+        }
+
+        impl TempKey {
+            fn new(label: &str) -> Self {
+                static COUNTER: AtomicU32 = AtomicU32::new(0);
+                let count = COUNTER.fetch_add(1, Ordering::Relaxed);
+                Self {
+                    path: format!(
+                        r"Software\GhoulTest\Run-{label}-{}-{count}",
+                        std::process::id()
+                    ),
+                }
+            }
+        }
+
+        impl Drop for TempKey {
+            fn drop(&mut self) {
+                let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+                if let Err(error) = hkcu.delete_subkey_all(&self.path) {
+                    tracing::warn!(key = %self.path, %error, "could not remove test key");
+                }
+            }
+        }
+
+        #[test]
+        fn enables_and_removes_the_entry() {
+            let temp = TempKey::new("enable");
+            let exe = Path::new("C:/Program Files/Ghoul/Ghoul.exe");
+            set_at(&temp.path, exe, true).expect("enable");
+
+            let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+            let run = hkcu.open_subkey(&temp.path).expect("run key");
+            let command: String = run.get_value(VALUE_NAME).expect("command");
+            assert_eq!(command, "\"C:/Program Files/Ghoul/Ghoul.exe\"");
+
+            set_at(&temp.path, exe, false).expect("disable");
+            let run = hkcu.open_subkey(&temp.path).expect("run key");
+            assert!(run.get_value::<String, _>(VALUE_NAME).is_err());
+        }
+
+        #[test]
+        fn leaves_an_entry_that_points_elsewhere() {
+            let temp = TempKey::new("foreign");
+            let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+            let run = hkcu.create_subkey(&temp.path).expect("run key").0;
+            let foreign = String::from("\"C:/Other/app.exe\"");
+            run.set_value(VALUE_NAME, &foreign).expect("foreign value");
+
+            set_at(&temp.path, Path::new("C:/Ghoul/Ghoul.exe"), false).expect("disable");
+            let run = hkcu.open_subkey(&temp.path).expect("run key");
+            let command: String = run.get_value(VALUE_NAME).expect("value stays");
+            assert_eq!(command, "\"C:/Other/app.exe\"");
+        }
+
+        #[test]
+        fn a_missing_key_is_not_an_error() {
+            let temp = TempKey::new("missing");
+            set_at(&temp.path, Path::new("C:/Ghoul/Ghoul.exe"), false).expect("no-op");
+        }
     }
 }
 

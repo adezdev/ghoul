@@ -1,18 +1,21 @@
 //! Application paths, settings and shared state.
 
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 
 use directories::BaseDirs;
-use ghoul_core::settings::Settings;
+use ghoul_activity::TailHandle;
+use ghoul_core::settings::{Settings, SettingsError};
+use ghoul_presence::Presence;
 use tokio::sync::Notify;
 
-use crate::types::AppInfo;
+use crate::types::SettingsView;
 
-/// An error from resolving or creating application paths.
+/// An error from resolving, reading or writing application state.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum StateError {
     /// No local application data directory is known.
@@ -27,6 +30,9 @@ pub(crate) enum StateError {
         #[source]
         source: std::io::Error,
     },
+    /// The settings could not be serialized.
+    #[error("settings could not be serialized: {0}")]
+    Settings(#[from] SettingsError),
 }
 
 /// The directories Ghoul uses.
@@ -74,13 +80,15 @@ fn create_dir(path: &Path) -> Result<(), StateError> {
     })
 }
 
-/// State shared by commands and the launch pipeline.
+/// State shared by commands, the launch pipeline and presence.
 pub(crate) struct AppState {
     pub(crate) paths: Paths,
     settings: Mutex<Settings>,
     pub(crate) splash_ready: Arc<Notify>,
     pub(crate) splash_ready_flag: Arc<AtomicBool>,
     pub(crate) launching: AtomicBool,
+    pub(crate) presence: Mutex<Option<Presence>>,
+    pub(crate) tail: Mutex<Option<TailHandle>>,
 }
 
 impl AppState {
@@ -92,6 +100,8 @@ impl AppState {
             splash_ready: Arc::new(Notify::new()),
             splash_ready_flag: Arc::new(AtomicBool::new(false)),
             launching: AtomicBool::new(false),
+            presence: Mutex::new(None),
+            tail: Mutex::new(None),
         }
     }
 
@@ -106,8 +116,16 @@ impl AppState {
         }
     }
 
-    /// Builds the details for the home screen.
-    pub(crate) fn info(&self) -> AppInfo {
+    /// Replaces the current settings after a successful save.
+    pub(crate) fn set_settings(&self, settings: Settings) {
+        match self.settings.lock() {
+            Ok(mut current) => *current = settings,
+            Err(error) => tracing::warn!(%error, "settings lock is poisoned"),
+        }
+    }
+
+    /// Builds the settings view.
+    pub(crate) fn view(&self) -> SettingsView {
         let settings = self.settings();
         let install_dir = settings
             .install_dir()
@@ -120,12 +138,19 @@ impl AppState {
                     false
                 }
             });
-        AppInfo {
+        let presence_available = crate::presence::available();
+        SettingsView {
             version: env!("CARGO_PKG_VERSION").to_string(),
             channel: settings.channel().as_str().to_string(),
             install_dir: install_dir.display().to_string(),
-            presence: settings.presence_enabled(),
+            default_install_dir: self.paths.data().display().to_string(),
+            install_dir_is_custom: settings.install_dir().is_some(),
+            presence: settings.presence_enabled() && presence_available,
+            presence_available,
+            launch_at_login: settings.startup().launch_at_login(),
+            start_in_tray: settings.startup().start_in_tray(),
             protocol_registered: registered,
+            logs_dir: self.paths.logs_dir().display().to_string(),
         }
     }
 }
@@ -149,9 +174,42 @@ pub(crate) fn load_settings(path: &Path) -> Settings {
     }
 }
 
+/// Writes settings atomically through a temporary file.
+///
+/// # Errors
+///
+/// Returns [`StateError`] if the settings cannot be serialized or the file
+/// cannot be written and renamed.
+pub(crate) fn save_settings(path: &Path, settings: &Settings) -> Result<(), StateError> {
+    let text = settings.to_toml()?;
+    let temporary = path.with_extension("toml.tmp");
+    let mut file = fs::File::create(&temporary).map_err(|source| StateError::Io {
+        path: temporary.clone(),
+        source,
+    })?;
+    file.write_all(text.as_bytes())
+        .map_err(|source| StateError::Io {
+            path: temporary.clone(),
+            source,
+        })?;
+    file.sync_all().map_err(|source| StateError::Io {
+        path: temporary.clone(),
+        source,
+    })?;
+    fs::rename(&temporary, path).map_err(|source| StateError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::load_settings;
+    use std::path::PathBuf;
+
+    use ghoul_core::settings::Settings;
+    use ghoul_core::types::Channel;
+
+    use super::{load_settings, save_settings};
 
     #[test]
     fn reads_a_valid_file() {
@@ -171,5 +229,31 @@ mod tests {
         let path = dir.path().join("settings.toml");
         std::fs::write(&path, "presence = maybe\n").expect("write");
         assert!(!load_settings(&path).presence_enabled());
+    }
+
+    #[test]
+    fn saves_and_replaces_settings() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("settings.toml");
+        let mut settings = Settings::default();
+        settings.set_channel(Channel::new("zcanary").expect("channel"));
+        settings.set_install_dir(Some(PathBuf::from("D:/Ghoul")));
+        settings.set_presence(true);
+        save_settings(&path, &settings).expect("first save");
+
+        let loaded = load_settings(&path);
+        assert_eq!(loaded, settings);
+        assert!(!path.with_extension("toml.tmp").exists());
+
+        settings.set_presence(false);
+        save_settings(&path, &settings).expect("second save");
+        assert!(!load_settings(&path).presence_enabled());
+    }
+
+    #[test]
+    fn reports_a_missing_directory() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("missing").join("settings.toml");
+        assert!(save_settings(&path, &Settings::default()).is_err());
     }
 }

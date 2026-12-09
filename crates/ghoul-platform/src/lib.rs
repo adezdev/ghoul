@@ -13,7 +13,7 @@ pub mod integration;
 pub mod launch;
 
 pub use instance::{InstanceGuard, default_instance_name, forward};
-pub use integration::{install, is_registered, uninstall};
+pub use integration::{install, is_registered, set_launch_at_login, uninstall};
 pub use launch::launch_client;
 
 /// Error returned by a Windows integration operation.

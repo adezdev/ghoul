@@ -131,7 +131,7 @@ async fn run(
     let arguments: Vec<&OsStr> = uri.map(|text| vec![OsStr::new(text)]).unwrap_or_default();
     let child = ghoul_platform::launch_client(&executable, &arguments)?;
     tracing::info!(%version, path = %executable.display(), "client started");
-    monitor(child);
+    monitor(app.clone(), child);
 
     if let Err(error) = app.emit("launch:done", LaunchDone { version }) {
         tracing::warn!(%error, "could not send the launch result");
@@ -156,10 +156,13 @@ async fn wait_ready(ready: &Notify, flag: &AtomicBool) {
     }
 }
 
-fn monitor(mut child: std::process::Child) {
-    std::thread::spawn(move || match child.wait() {
-        Ok(status) => tracing::info!(?status, "client exited"),
-        Err(error) => tracing::warn!(%error, "could not wait for the client"),
+fn monitor(app: AppHandle, mut child: std::process::Child) {
+    std::thread::spawn(move || {
+        match child.wait() {
+            Ok(status) => tracing::info!(?status, "client exited"),
+            Err(error) => tracing::warn!(%error, "could not wait for the client"),
+        }
+        crate::presence::set_idle(&app);
     });
 }
 

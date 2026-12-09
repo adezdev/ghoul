@@ -8,6 +8,10 @@
   --color-fluent-muted: #9aa7b8;
 }
 
+html {
+  color-scheme: dark;
+}
+
 html,
 body {
   height: 100%;
@@ -25,6 +29,11 @@ body {
 
 button {
   font-family: inherit;
+}
+
+input,
+.selectable {
+  user-select: text;
 }
 
 .glass {

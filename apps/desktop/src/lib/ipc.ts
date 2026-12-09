@@ -1,9 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { AppInfo } from "./bindings";
+import type { SettingsInput, SettingsView } from "./bindings";
 
-export function appInfo(): Promise<AppInfo> {
-  return invoke<AppInfo>("app_info");
+export function settingsView(): Promise<SettingsView> {
+  return invoke<SettingsView>("settings_view");
+}
+
+export function saveSettings(input: SettingsInput): Promise<SettingsView> {
+  return invoke<SettingsView>("save_settings", { input });
 }
 
 export function play(): Promise<void> {

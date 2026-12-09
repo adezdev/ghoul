@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Home from "./lib/Home.svelte";
+  import Settings from "./lib/Settings.svelte";
   import Splash from "./lib/Splash.svelte";
 
   const view = new URLSearchParams(window.location.search).get("view");
@@ -8,5 +8,5 @@
 {#if view === "splash"}
   <Splash />
 {:else}
-  <Home />
+  <Settings />
 {/if}

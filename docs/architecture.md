@@ -78,6 +78,22 @@ The Discord application identifier is read from `GHOUL_DISCORD_APP_ID` at
 build time, with a runtime override for development. Without an identifier,
 presence cannot start and the rest of Ghoul is unaffected.
 
+## Settings
+
+The settings window edits the versioned TOML file through the desktop state.
+Saving validates the channel and requires an absolute install path, writes a
+temporary file, flushes it, and renames it over the old file. The in-memory
+settings change only after the rename succeeds.
+
+Presence and its log tail start together when the setting is enabled and stop
+together when it is disabled. The client-exit monitor clears presence even
+when the client stops without a leave line. The sign-in entry lives in the
+current user's Run key under the value name `Ghoul` and is removed only when
+it points at the running executable.
+
+The channel and install location apply to the next install. Start in the tray
+applies to the next manual start. Game links always open the launch window.
+
 ## Desktop shell
 
 The Tauri application creates both windows on demand. The home window is

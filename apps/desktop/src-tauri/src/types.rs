@@ -3,24 +3,55 @@
 //! The TypeScript bindings are generated from these types by `ts-rs`, so the
 //! IPC contract cannot drift.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// Application details shown on the home screen.
+/// Settings and environment details shown in the settings window.
+// The view mirrors independent controls; a nested struct would add no meaning.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "../../src/lib/bindings/")]
-pub(crate) struct AppInfo {
+pub(crate) struct SettingsView {
     /// The Ghoul version.
     pub version: String,
     /// The configured update channel.
     pub channel: String,
-    /// The directory that holds installed client versions.
+    /// The effective install directory.
     pub install_dir: String,
+    /// The default install directory.
+    pub default_install_dir: String,
+    /// Whether the install directory is a custom path.
+    pub install_dir_is_custom: bool,
     /// Whether Discord presence is enabled.
     pub presence: bool,
+    /// Whether this build has a usable Discord application identifier.
+    pub presence_available: bool,
+    /// Whether Ghoul starts when the user signs in.
+    pub launch_at_login: bool,
+    /// Whether a normal start shows only the tray icon.
+    pub start_in_tray: bool,
     /// Whether this executable handles `roblox-player` links.
     pub protocol_registered: bool,
+    /// The directory that holds rotated logs.
+    pub logs_dir: String,
+}
+
+/// Editable settings sent by the settings window.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/lib/bindings/")]
+pub(crate) struct SettingsInput {
+    /// A custom install directory, or `null` for the default.
+    pub install_dir: Option<String>,
+    /// The update channel.
+    pub channel: String,
+    /// Whether Discord presence is enabled.
+    pub presence: bool,
+    /// Whether Ghoul starts when the user signs in.
+    pub launch_at_login: bool,
+    /// Whether a normal start shows only the tray icon.
+    pub start_in_tray: bool,
 }
 
 /// A step in the launch pipeline.

@@ -23,9 +23,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 anyhow = "1"
 directories = "6"
+ghoul-activity = { path = "../../../crates/ghoul-activity" }
 ghoul-core = { path = "../../../crates/ghoul-core" }
 ghoul-deploy = { path = "../../../crates/ghoul-deploy" }
 ghoul-platform = { path = "../../../crates/ghoul-platform" }
+ghoul-presence = { path = "../../../crates/ghoul-presence" }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = ["tray-icon"] }
 thiserror = "2"

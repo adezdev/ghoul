@@ -3,6 +3,7 @@
 
 mod commands;
 mod launch;
+mod presence;
 mod state;
 mod types;
 mod windows;
@@ -185,14 +186,23 @@ fn run_gui(initial: Option<String>) -> Result<()> {
             let paths = Paths::discover()?;
             paths.ensure()?;
             let settings = load_settings(&paths.settings_file());
+            let start_in_tray = settings.startup().start_in_tray();
+            let presence_enabled = settings.presence_enabled();
+            if let Ok(exe) = std::env::current_exe()
+                && let Err(error) =
+                    ghoul_platform::set_launch_at_login(&exe, settings.startup().launch_at_login())
+            {
+                tracing::warn!(%error, "could not update the sign-in entry");
+            }
             app.manage(AppState::new(paths, settings));
+            presence::apply(app.handle(), presence_enabled);
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "Ghoul started");
             windows::install_tray(app.handle())?;
 
             let handle = app.handle().clone();
             if let Some(uri) = initial {
                 launch::start(handle.clone(), Some(uri));
-            } else {
+            } else if !start_in_tray {
                 windows::show_main(&handle)?;
             }
 
@@ -204,7 +214,8 @@ fn run_gui(initial: Option<String>) -> Result<()> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::app_info,
+            commands::settings_view,
+            commands::save_settings,
             commands::play,
             commands::splash_ready,
             commands::quit
