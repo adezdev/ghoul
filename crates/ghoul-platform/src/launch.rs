@@ -7,8 +7,8 @@ use crate::PlatformError;
 
 /// Starts a client process with the given arguments.
 ///
-/// The process is not waited for. The working directory is the executable's
-/// directory.
+/// The caller owns the child and decides whether to wait. The working
+/// directory is the executable's directory.
 ///
 /// # Errors
 ///
@@ -24,7 +24,10 @@ use crate::PlatformError;
 /// let result = launch_client(Path::new("Z:/does/not/exist.exe"), &[]);
 /// assert!(result.is_err());
 /// ```
-pub fn launch_client(exe: &Path, arguments: &[&OsStr]) -> Result<u32, PlatformError> {
+pub fn launch_client(
+    exe: &Path,
+    arguments: &[&OsStr],
+) -> Result<std::process::Child, PlatformError> {
     if !exe.is_file() {
         return Err(PlatformError::MissingExecutable {
             path: exe.to_path_buf(),
@@ -35,11 +38,10 @@ pub fn launch_client(exe: &Path, arguments: &[&OsStr]) -> Result<u32, PlatformEr
     if let Some(parent) = exe.parent() {
         command.current_dir(parent);
     }
-    let child = command.spawn().map_err(|source| PlatformError::Launch {
+    command.spawn().map_err(|source| PlatformError::Launch {
         path: exe.to_path_buf(),
         source,
-    })?;
-    Ok(child.id())
+    })
 }
 
 #[cfg(test)]

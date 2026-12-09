@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Ghoul",
+  "version": "0.1.0",
+  "identifier": "dev.adezdev.ghoul",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "adezdev",
+    "copyright": "Copyright adezdev",
+    "license": "MIT OR Apache-2.0",
+    "shortDescription": "Unofficial client bootstrapper for the Roblox Player",
+    "longDescription": "Ghoul installs and updates the official Roblox Player client, handles roblox-player links, and runs from the system tray."
+  }
+}

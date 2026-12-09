@@ -49,6 +49,7 @@ any OS. Windows APIs stay inside `ghoul-platform` behind `cfg(windows)`.
 | Dependencies | `cargo deny check` |
 | Spelling | `typos` |
 | Versions | `cargo xtask check` |
+| Bindings | `cargo test -p ghoul-desktop export_bindings` |
 | Frontend | `pnpm lint`, `pnpm check`, `pnpm test`, `pnpm build` in `apps/desktop` |
 | Full gate | `cargo xtask ci` |
 | Install hooks | `cargo xtask setup` |
@@ -57,6 +58,10 @@ any OS. Windows APIs stay inside `ghoul-platform` behind `cfg(windows)`.
 `cargo xtask ci` runs the format check, clippy, tests, docs, `cargo deny
 check`, `typos`, `cargo xtask check`, and the frontend checks when the app
 exists. Treat a failing gate as a blocker for every commit.
+
+The TypeScript IPC bindings in `apps/desktop/src/lib/bindings` are generated
+from the Rust types by `ts-rs` and are not committed. `cargo test` writes them
+before the frontend checks run.
 
 ## Commits
 

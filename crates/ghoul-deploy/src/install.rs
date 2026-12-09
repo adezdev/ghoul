@@ -317,9 +317,10 @@ impl<S: DeploymentSource> Installer<S> {
         let upload = client.upload();
         let staging_path = staging.as_path();
         let tracker_ref = &tracker;
-        let mut downloads = stream::iter(manifest.packages().iter())
+        let packages = manifest.packages().to_vec();
+        let mut downloads = stream::iter(packages)
             .map(|package| async move {
-                self.fetch_package(upload, package, staging_path, tracker_ref)
+                self.fetch_package(upload, &package, staging_path, tracker_ref)
                     .await
             })
             .buffer_unordered(self.options.concurrency.max(1));
