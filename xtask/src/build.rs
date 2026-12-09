@@ -104,7 +104,7 @@ fn build(root: &Path, profile: Profile, meta: &Metadata) -> Result<()> {
     run_tauri(root, profile, meta.updater_artifacts)?;
 
     let exe_source = root.join("target").join(profile.target()).join("ghoul.exe");
-    let installer_source = find_installer(root, profile)?;
+    let installer_source = find_installer(root, profile, &meta.version)?;
 
     fs::create_dir_all(&staging).context("create the staging directory")?;
     let result = fill(&staging, profile, meta, &exe_source, &installer_source).and_then(|()| {
@@ -184,7 +184,7 @@ fn load_signing() -> Option<Signing> {
     })
 }
 
-fn find_installer(root: &Path, profile: Profile) -> Result<PathBuf> {
+fn find_installer(root: &Path, profile: Profile, version: &Version) -> Result<PathBuf> {
     let directory = root
         .join("target")
         .join(profile.target())
@@ -196,25 +196,29 @@ fn find_installer(root: &Path, profile: Profile) -> Result<PathBuf> {
         .flatten()
     {
         let path = entry.path();
-        let is_setup = path
+        let matches = path
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.to_ascii_lowercase().ends_with("-setup.exe"));
-        if is_setup {
+            .is_some_and(|name| installer_matches(name, version));
+        if matches {
             found.push(path);
         }
     }
     match found.len() {
         1 => found.pop().context("installer disappeared"),
         0 => bail!(
-            "no NSIS installer was created under {}",
+            "no NSIS installer for version {version} was created under {}",
             directory.display()
         ),
         _ => bail!(
-            "more than one NSIS installer was created under {}",
+            "more than one NSIS installer for version {version} was created under {}",
             directory.display()
         ),
     }
+}
+
+fn installer_matches(name: &str, version: &Version) -> bool {
+    name.to_ascii_lowercase().ends_with("-setup.exe") && name.contains(&format!("_{version}_"))
 }
 
 fn fill(
@@ -313,7 +317,7 @@ fn report(path: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Metadata, Profile, artifact_name, parse};
+    use super::{Metadata, Profile, artifact_name, installer_matches, parse};
     use semver::Version;
 
     #[test]
@@ -337,6 +341,17 @@ mod tests {
     fn requires_a_profile() {
         assert!(parse(&[]).is_err());
         assert!(parse(&["--profile".to_string(), "fast".to_string()]).is_err());
+    }
+
+    #[test]
+    fn selects_only_the_current_installer() {
+        let version = Version::parse("0.1.5").expect("test version");
+        assert!(installer_matches("Ghoul_0.1.5_x64-setup.exe", &version));
+        assert!(!installer_matches("Ghoul_0.1.4_x64-setup.exe", &version));
+        assert!(!installer_matches(
+            "Ghoul_0.1.5_x64-setup.exe.sig",
+            &version
+        ));
     }
 
     #[test]
