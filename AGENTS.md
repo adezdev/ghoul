@@ -161,7 +161,9 @@ Applies to code, comments, docs, UI copy and commit messages.
   and a green gate. It computes the next version from commits since the last
   tag, updates every version location, regenerates the changelog, commits
   `chore(release): vX.Y.Z`, and creates an annotated local tag `vX.Y.Z`. It
-  never pushes.
+  never pushes. The version commit skips the pre-commit hook because the
+  version bump makes that hook rebuild the running xtask executable; the gate
+  and an in-process version check run before the commit.
 - Cut a release after each phase that adds user-visible functionality. Tags
   stay local unless the user asks otherwise.
 

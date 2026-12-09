@@ -43,6 +43,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         &["--tag", &format!("v{next}"), "--output", "CHANGELOG.md"],
         &[],
     )?;
+    version::check()?;
 
     let mut paths: Vec<String> = ["Cargo.toml", "Cargo.lock", "CHANGELOG.md", "package.json"]
         .iter()
@@ -62,7 +63,15 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     crate::run_tool(&root, "git", &add_refs, &[])?;
 
     let message = format!("chore(release): v{next}");
-    crate::run_tool(&root, "git", &["commit", "-m", &message], &[])?;
+    // The pre-commit hook would rebuild this running binary after the version
+    // bump, and Windows locks a running executable. The gate and version
+    // check above cover the release commit instead.
+    crate::run_tool(
+        &root,
+        "git",
+        &["commit", "--no-verify", "-m", &message],
+        &[],
+    )?;
     crate::run_tool(
         &root,
         "git",
