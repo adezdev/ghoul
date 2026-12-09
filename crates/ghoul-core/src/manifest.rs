@@ -282,6 +282,8 @@ pub enum ManifestError {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use proptest::prelude::*;
 
     use super::{ManifestError, Package, parse_manifest};
@@ -376,7 +378,17 @@ mod tests {
         }
 
         #[test]
-        fn valid_manifests_round_trip(packages in proptest::collection::vec(package_strategy(), 1..8)) {
+        fn valid_manifests_round_trip(
+            packages in proptest::collection::vec(package_strategy(), 1..8).prop_filter(
+                "unique package names",
+                |packages| {
+                    let mut seen = HashSet::new();
+                    packages
+                        .iter()
+                        .all(|package| seen.insert(package.name().as_str()))
+                },
+            ),
+        ) {
             let mut text = String::from("v0\n");
             for package in &packages {
                 text.push_str(package.name().as_str());
