@@ -15,6 +15,8 @@ use ts_rs::TS;
 pub(crate) struct SettingsView {
     /// The Ghoul version.
     pub version: String,
+    /// The portable data directory, or `None` in normal mode.
+    pub portable_dir: Option<String>,
     /// The configured update channel.
     pub channel: String,
     /// The effective install directory.

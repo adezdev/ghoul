@@ -3,54 +3,40 @@
 
 mod commands;
 mod launch;
+mod mode;
 mod presence;
+mod registration;
 mod state;
 mod types;
 mod updates;
 mod windows;
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::mpsc;
 
 use anyhow::{Context, Result};
 use ghoul_core::LaunchUri;
-use ghoul_platform::{InstanceGuard, default_instance_name, forward};
+use ghoul_platform::{InstanceGuard, forward, instance_name};
 use tauri::{Manager, RunEvent};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+use crate::mode::Mode;
+use crate::registration::{Registry as _, SystemRegistry};
 use crate::state::{AppState, Paths, load_settings};
 
 /// Initializes file and console logging.
 ///
 /// Returns the guard for the non-blocking log writer. Keep it alive for the
 /// life of the process.
-pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
-    let Some(directory) = log_directory() else {
-        let console = tracing_subscriber::fmt::layer()
-            .with_writer(std::io::stderr)
-            .with_ansi(cfg!(debug_assertions));
-        tracing_subscriber::registry()
-            .with(filter())
-            .with(console)
-            .try_init()
-            .ok();
-        return None;
-    };
-    if std::fs::create_dir_all(&directory).is_err() {
-        let console = tracing_subscriber::fmt::layer()
-            .with_writer(std::io::stderr)
-            .with_ansi(cfg!(debug_assertions));
-        tracing_subscriber::registry()
-            .with(filter())
-            .with(console)
-            .try_init()
-            .ok();
+fn init_logging(directory: &Path) -> Option<tracing_appender::non_blocking::WorkerGuard> {
+    if std::fs::create_dir_all(directory).is_err() {
+        init_console();
         return None;
     }
 
-    let appender = tracing_appender::rolling::daily(&directory, "ghoul.log");
+    let appender = tracing_appender::rolling::daily(directory, "ghoul.log");
     let (writer, guard) = tracing_appender::non_blocking(appender);
     let file = tracing_subscriber::fmt::layer()
         .with_writer(writer)
@@ -64,20 +50,32 @@ pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
         .with(console)
         .try_init()
         .ok();
-    remove_old_logs(&directory);
+    remove_old_logs(directory);
     Some(guard)
 }
 
+fn init_console() {
+    let console = tracing_subscriber::fmt::layer()
+        .with_writer(std::io::stderr)
+        .with_ansi(cfg!(debug_assertions));
+    tracing_subscriber::registry()
+        .with(filter())
+        .with(console)
+        .try_init()
+        .ok();
+}
+
 fn filter() -> tracing_subscriber::EnvFilter {
+    let default = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "info"
+    };
     tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"))
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default))
 }
 
-fn log_directory() -> Option<PathBuf> {
-    directories::BaseDirs::new().map(|base| base.data_local_dir().join("Ghoul").join("logs"))
-}
-
-fn remove_old_logs(directory: &std::path::Path) {
+fn remove_old_logs(directory: &Path) {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return;
     };
@@ -107,20 +105,40 @@ fn remove_old_logs(directory: &std::path::Path) {
 /// `--uninstall` removes them, a launch link forwards to the running instance
 /// or opens the launch window, and a plain start opens the home window.
 ///
+/// `--portable <dir>` or `GHOUL_HOME` keeps every file under that directory
+/// and rejects the management modes.
+///
 /// # Errors
 ///
-/// Returns an error when the registry cannot be updated, another instance
-/// cannot be reached, or the desktop application cannot start.
+/// Returns an error when the portable directory is invalid, the registry
+/// cannot be updated, another instance cannot be reached, or the desktop
+/// application cannot start.
 pub fn start() -> Result<()> {
-    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
-    if arguments.iter().any(|argument| argument == "--install") {
-        return install_mode();
+    let mut arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let mode = mode::resolve(&mut arguments)?;
+    let paths = Paths::discover(&mode)?;
+    paths.ensure()?;
+    let _log_guard = init_logging(&paths.logs_dir());
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        portable = mode.is_portable(),
+        "Ghoul starting"
+    );
+
+    let install = arguments.iter().any(|argument| argument == "--install");
+    let uninstall = arguments.iter().any(|argument| argument == "--uninstall");
+    if install || uninstall {
+        mode::reject_management(&mode)?;
+        return if install {
+            install_mode(&paths)
+        } else {
+            uninstall_mode()
+        };
     }
-    if arguments.iter().any(|argument| argument == "--uninstall") {
-        return uninstall_mode();
-    }
+
     let initial = initial_uri(&arguments);
-    run_gui(initial)
+    let name = instance_name(mode.root());
+    run_gui(initial, paths, mode, &name)
 }
 
 fn initial_uri(arguments: &[OsString]) -> Option<String> {
@@ -142,11 +160,10 @@ fn initial_uri(arguments: &[OsString]) -> Option<String> {
     None
 }
 
-fn install_mode() -> Result<()> {
+fn install_mode(paths: &Paths) -> Result<()> {
     let exe = std::env::current_exe().context("could not find the Ghoul executable")?;
-    let paths = Paths::discover()?;
-    paths.ensure()?;
-    ghoul_platform::install(&exe, env!("CARGO_PKG_VERSION"), paths.data())
+    SystemRegistry
+        .register(&exe, env!("CARGO_PKG_VERSION"), paths.data())
         .context("could not register the protocol and uninstall entries")?;
     tracing::info!("registered the protocol handler and uninstall entry");
     Ok(())
@@ -154,18 +171,19 @@ fn install_mode() -> Result<()> {
 
 fn uninstall_mode() -> Result<()> {
     let exe = std::env::current_exe().context("could not find the Ghoul executable")?;
-    ghoul_platform::uninstall(&exe).context("could not remove the registered entries")?;
+    SystemRegistry
+        .unregister(&exe)
+        .context("could not remove the registered entries")?;
     tracing::info!("removed the registered entries");
     Ok(())
 }
 
-fn run_gui(initial: Option<String>) -> Result<()> {
-    let name = default_instance_name();
+fn run_gui(initial: Option<String>, paths: Paths, mode: Mode, name: &str) -> Result<()> {
     let Some(mut guard) =
-        InstanceGuard::acquire(&name).context("could not check for a running instance")?
+        InstanceGuard::acquire(name).context("could not check for a running instance")?
     else {
         if let Some(uri) = initial.as_deref() {
-            forward(&name, uri).context("could not forward the launch link")?;
+            forward(name, uri).context("could not forward the launch link")?;
         } else {
             tracing::info!("Ghoul is already running");
         }
@@ -185,20 +203,22 @@ fn run_gui(initial: Option<String>) -> Result<()> {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
-            let paths = Paths::discover()?;
-            paths.ensure()?;
             let settings = load_settings(&paths.settings_file());
             let start_in_tray = settings.startup().start_in_tray();
             let presence_enabled = settings.presence_enabled();
+            let registry = registration::for_mode(&mode);
             if let Ok(exe) = std::env::current_exe()
-                && let Err(error) =
-                    ghoul_platform::set_launch_at_login(&exe, settings.startup().launch_at_login())
+                && let Err(error) = registration::apply_login(
+                    &mode,
+                    registry.as_ref(),
+                    &exe,
+                    settings.startup().launch_at_login(),
+                )
             {
                 tracing::warn!(%error, "could not update the sign-in entry");
             }
-            app.manage(AppState::new(paths, settings));
+            app.manage(AppState::new(paths, settings, mode, registry));
             presence::apply(app.handle(), presence_enabled);
-            tracing::info!(version = env!("CARGO_PKG_VERSION"), "Ghoul started");
             windows::install_tray(app.handle())?;
 
             let handle = app.handle().clone();

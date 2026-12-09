@@ -23,6 +23,19 @@ in the tray when its window closes. To remove the registry entries, run:
 .\target\release\ghoul.exe --uninstall
 ```
 
+### Portable mode
+
+Portable mode keeps settings, client files, logs, and update state under one
+directory. It leaves the system protocol handler and uninstall entry unchanged.
+
+```sh
+.\target\release\ghoul.exe --portable C:\GhoulTest
+```
+
+`GHOUL_HOME` sets the same directory when the flag is absent. `--install` and
+`--uninstall` are rejected in this mode. Each portable directory has its own
+single instance name.
+
 ## Build from source
 
 Requirements: Windows 10 or newer, Rust 1.90 or newer with the MSVC toolchain

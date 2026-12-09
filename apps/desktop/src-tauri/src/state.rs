@@ -13,6 +13,8 @@ use ghoul_core::settings::{Settings, SettingsError};
 use ghoul_presence::Presence;
 use tokio::sync::Notify;
 
+use crate::mode::Mode;
+use crate::registration::Registry;
 use crate::types::SettingsView;
 
 /// An error from resolving, reading or writing application state.
@@ -42,12 +44,17 @@ pub(crate) struct Paths {
 }
 
 impl Paths {
-    /// Resolves the per-user data directory.
-    pub(crate) fn discover() -> Result<Self, StateError> {
-        let base = BaseDirs::new().ok_or(StateError::NoDataDirectory)?;
-        Ok(Self {
-            data: base.data_local_dir().join("Ghoul"),
-        })
+    /// Resolves the data directory for a mode.
+    pub(crate) fn discover(mode: &Mode) -> Result<Self, StateError> {
+        match mode {
+            Mode::Normal => {
+                let base = BaseDirs::new().ok_or(StateError::NoDataDirectory)?;
+                Ok(Self {
+                    data: base.data_local_dir().join("Ghoul"),
+                })
+            }
+            Mode::Portable { root } => Ok(Self { data: root.clone() }),
+        }
     }
 
     /// Creates the data and log directories.
@@ -83,6 +90,8 @@ fn create_dir(path: &Path) -> Result<(), StateError> {
 /// State shared by commands, the launch pipeline and presence.
 pub(crate) struct AppState {
     pub(crate) paths: Paths,
+    pub(crate) mode: Mode,
+    pub(crate) registry: Arc<dyn Registry>,
     settings: Mutex<Settings>,
     pub(crate) splash_ready: Arc<Notify>,
     pub(crate) splash_ready_flag: Arc<AtomicBool>,
@@ -93,9 +102,16 @@ pub(crate) struct AppState {
 
 impl AppState {
     /// Creates the state for a running application.
-    pub(crate) fn new(paths: Paths, settings: Settings) -> Self {
+    pub(crate) fn new(
+        paths: Paths,
+        settings: Settings,
+        mode: Mode,
+        registry: Arc<dyn Registry>,
+    ) -> Self {
         Self {
             paths,
+            mode,
+            registry,
             settings: Mutex::new(settings),
             splash_ready: Arc::new(Notify::new()),
             splash_ready_flag: Arc::new(AtomicBool::new(false)),
@@ -131,7 +147,7 @@ impl AppState {
             .install_dir()
             .map_or_else(|| self.paths.data().to_path_buf(), Path::to_path_buf);
         let registered =
-            std::env::current_exe().is_ok_and(|exe| match ghoul_platform::is_registered(&exe) {
+            std::env::current_exe().is_ok_and(|exe| match self.registry.registered(&exe) {
                 Ok(registered) => registered,
                 Err(error) => {
                     tracing::debug!(%error, "could not read the protocol registration");
@@ -141,13 +157,14 @@ impl AppState {
         let presence_available = crate::presence::available();
         SettingsView {
             version: env!("CARGO_PKG_VERSION").to_string(),
+            portable_dir: self.mode.root().map(|root| root.display().to_string()),
             channel: settings.channel().as_str().to_string(),
             install_dir: install_dir.display().to_string(),
             default_install_dir: self.paths.data().display().to_string(),
             install_dir_is_custom: settings.install_dir().is_some(),
             presence: settings.presence_enabled() && presence_available,
             presence_available,
-            launch_at_login: settings.startup().launch_at_login(),
+            launch_at_login: settings.startup().launch_at_login() && !self.mode.is_portable(),
             start_in_tray: settings.startup().start_in_tray(),
             protocol_registered: registered,
             logs_dir: self.paths.logs_dir().display().to_string(),
@@ -209,7 +226,32 @@ mod tests {
     use ghoul_core::settings::Settings;
     use ghoul_core::types::Channel;
 
-    use super::{load_settings, save_settings};
+    use super::{Paths, load_settings, save_settings};
+    use crate::mode::Mode;
+
+    #[test]
+    fn portable_paths_stay_under_the_root() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let paths = Paths::discover(&Mode::Portable {
+            root: dir.path().to_path_buf(),
+        })
+        .expect("portable paths");
+        assert_eq!(paths.data(), dir.path());
+        assert_eq!(paths.logs_dir(), dir.path().join("logs"));
+        assert_eq!(paths.settings_file(), dir.path().join("settings.toml"));
+    }
+
+    #[test]
+    fn normal_paths_end_with_ghoul() {
+        let Ok(paths) = Paths::discover(&Mode::Normal) else {
+            return;
+        };
+        assert_eq!(
+            paths.data().file_name(),
+            Some(std::ffi::OsStr::new("Ghoul"))
+        );
+        assert!(paths.logs_dir().ends_with("Ghoul/logs"));
+    }
 
     #[test]
     fn reads_a_valid_file() {

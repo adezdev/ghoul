@@ -51,11 +51,15 @@ pub(crate) fn save_settings(
     };
 
     let available = presence::available();
+    let portable = state.mode.is_portable();
     let mut settings = state.settings();
     settings.set_channel(channel);
     settings.set_install_dir(install_dir);
     settings.set_presence(input.presence && available);
-    settings.set_startup(Startup::new(input.launch_at_login, input.start_in_tray));
+    settings.set_startup(Startup::new(
+        input.launch_at_login && !portable,
+        input.start_in_tray,
+    ));
 
     if let Err(error) = write_settings(&state.paths.settings_file(), &settings) {
         tracing::error!(%error, "could not save settings");
@@ -64,19 +68,25 @@ pub(crate) fn save_settings(
     state.set_settings(settings.clone());
 
     let mut login_error = None;
-    match std::env::current_exe() {
-        Ok(exe) => {
-            if let Err(error) =
-                ghoul_platform::set_launch_at_login(&exe, settings.startup().launch_at_login())
-            {
-                tracing::warn!(%error, "could not update the sign-in entry");
+    if !portable {
+        match std::env::current_exe() {
+            Ok(exe) => {
+                if let Err(error) = crate::registration::apply_login(
+                    &state.mode,
+                    state.registry.as_ref(),
+                    &exe,
+                    settings.startup().launch_at_login(),
+                ) {
+                    tracing::warn!(%error, "could not update the sign-in entry");
+                    login_error =
+                        Some("Settings were saved, but the sign-in entry could not be updated.");
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not find the executable for the sign-in entry");
                 login_error =
                     Some("Settings were saved, but the sign-in entry could not be updated.");
             }
-        }
-        Err(error) => {
-            tracing::warn!(%error, "could not find the executable for the sign-in entry");
-            login_error = Some("Settings were saved, but the sign-in entry could not be updated.");
         }
     }
 

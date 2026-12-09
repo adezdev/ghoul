@@ -78,6 +78,20 @@ The Discord application identifier is read from `GHOUL_DISCORD_APP_ID` at
 build time, with a runtime override for development. Without an identifier,
 presence cannot start and the rest of Ghoul is unaffected.
 
+## Portable mode
+
+`--portable <dir>` or `GHOUL_HOME` replaces the data directory for one run.
+The flag wins over the variable and the path is made absolute before use. The
+settings file, installed client versions, logs, and updater state all live
+under that directory.
+
+Portable mode uses a disabled registry backend. Protocol registration,
+uninstall entries, and the sign-in entry are never written. The management
+modes are rejected. The single instance name appends a stable hash of the
+normalized portable path, so it cannot collide with a normal instance or with
+another portable directory. Normal mode keeps the existing paths and
+registration behavior.
+
 ## Self-update
 
 The updater plugin checks the GitHub release manifest on a normal start with a

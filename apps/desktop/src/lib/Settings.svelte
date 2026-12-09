@@ -65,6 +65,7 @@
   function preview(): SettingsView {
     return {
       version: "Preview",
+      portableDir: null,
       channel: "LIVE",
       installDir: "C:/Users/you/AppData/Local/Ghoul",
       defaultInstallDir: "C:/Users/you/AppData/Local/Ghoul",
@@ -217,6 +218,13 @@
           </span>
         </header>
 
+        {#if view?.portableDir}
+          <p class="selectable text-xs text-slate-400">
+            Portable mode:
+            <span class="font-mono text-slate-300">{view.portableDir}</span>
+          </p>
+        {/if}
+
         {#if error}
           <div
             class="flex items-start justify-between gap-4 rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
@@ -239,9 +247,14 @@
           <p
             class="rounded-lg border border-amber-300/25 bg-amber-400/10 px-4 py-3 text-xs leading-5 text-amber-100"
           >
-            Game links are not registered. Run
-            <code class="font-mono">Ghoul.exe --install</code> once so roblox-player
-            links open Ghoul.
+            {#if view.portableDir}
+              Game links are not registered. Portable mode leaves the system
+              handler unchanged.
+            {:else}
+              Game links are not registered. Run
+              <code class="font-mono">Ghoul.exe --install</code> once so roblox-player
+              links open Ghoul.
+            {/if}
           </p>
         {/if}
 
@@ -382,7 +395,7 @@
                 <input
                   type="checkbox"
                   bind:checked={form.launchAtLogin}
-                  disabled={controlsDisabled}
+                  disabled={controlsDisabled || Boolean(view?.portableDir)}
                   class="focus-ring mt-0.5 h-4 w-4 accent-[#7cd4ff] disabled:opacity-40"
                 />
                 <span>Start Ghoul when you sign in</span>
@@ -400,8 +413,12 @@
               </label>
             </div>
             <p class="mt-2 text-xs leading-5 text-slate-400">
-              A manual start with the tray option shows only the tray icon. Game
-              links still open the launch window.
+              {#if view?.portableDir}
+                Portable mode does not change the sign-in entry.
+              {:else}
+                A manual start with the tray option shows only the tray icon.
+                Game links still open the launch window.
+              {/if}
             </p>
           </section>
         </div>

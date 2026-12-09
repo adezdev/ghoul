@@ -12,9 +12,33 @@ pub mod instance;
 pub mod integration;
 pub mod launch;
 
-pub use instance::{InstanceGuard, default_instance_name, forward};
+pub use instance::{InstanceGuard, default_instance_name, forward, instance_name};
 pub use integration::{install, is_registered, set_launch_at_login, uninstall};
 pub use launch::launch_client;
+
+/// Shows a modal error dialog titled `title`.
+///
+/// Ghoul starts without a console, so startup errors are shown this way. On
+/// non-Windows builds this does nothing.
+pub fn error_dialog(title: &str, message: &str) {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+        use windows::core::HSTRING;
+
+        let title = HSTRING::from(title);
+        let message = HSTRING::from(message);
+        // SAFETY: both strings are valid for the duration of the call and a
+        // null owner window is allowed.
+        unsafe {
+            let _ = MessageBoxW(None, &message, &title, MB_OK | MB_ICONERROR);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (title, message);
+    }
+}
 
 /// Error returned by a Windows integration operation.
 #[derive(Debug, thiserror::Error)]

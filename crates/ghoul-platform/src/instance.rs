@@ -1,5 +1,7 @@
 //! Single instance handling with a named mutex and a local named pipe.
 
+use std::path::Path;
+
 use crate::PlatformError;
 
 /// Returns the instance name for the current user session.
@@ -26,6 +28,43 @@ pub fn default_instance_name() -> String {
     } else {
         format!("ghoul-{cleaned}")
     }
+}
+
+/// Returns an instance name for the current user and an optional portable
+/// directory.
+///
+/// A portable directory adds a stable hash to the name, so a portable instance
+/// does not collide with a normal instance or with another portable directory.
+///
+/// # Examples
+///
+/// ```
+/// # use std::path::Path;
+/// # use ghoul_platform::instance_name;
+/// let normal = instance_name(None);
+/// let portable = instance_name(Some(Path::new(r"C:\GhoulTest")));
+/// assert_ne!(normal, portable);
+/// assert!(portable.starts_with(&normal));
+/// ```
+pub fn instance_name(portable: Option<&Path>) -> String {
+    let normal = default_instance_name();
+    match portable {
+        Some(path) => format!("{normal}-p{:016x}", path_hash(path)),
+        None => normal,
+    }
+}
+
+fn path_hash(path: &Path) -> u64 {
+    let mut text = path.to_string_lossy().replace('/', "\\").to_lowercase();
+    while text.ends_with('\\') {
+        text.pop();
+    }
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 /// The first instance of Ghoul holds this guard.
@@ -466,12 +505,29 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;
 
-    use super::{InstanceGuard, forward};
+    use std::path::Path;
+
+    use super::{InstanceGuard, default_instance_name, forward, instance_name};
 
     fn test_name(label: &str) -> String {
         static COUNTER: AtomicU32 = AtomicU32::new(0);
         let count = COUNTER.fetch_add(1, Ordering::Relaxed);
         format!("ghoul-test-{label}-{}-{count}", std::process::id())
+    }
+
+    #[test]
+    fn portable_instance_names_are_distinct_and_stable() {
+        let normal = instance_name(None);
+        assert_eq!(normal, default_instance_name());
+
+        let first = instance_name(Some(Path::new(r"C:\GhoulTest")));
+        let same = instance_name(Some(Path::new(r"c:\ghoultest\")));
+        let other = instance_name(Some(Path::new(r"C:\GhoulOther")));
+        assert_eq!(first, same);
+        assert_ne!(first, other);
+        assert_ne!(first, normal);
+        assert!(first.starts_with(&normal));
+        assert!(first.len() <= 64);
     }
 
     #[test]
