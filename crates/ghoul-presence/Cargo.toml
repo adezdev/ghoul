@@ -1,6 +1,6 @@
 [package]
 name = "ghoul-presence"
-description = "Discord rich presence for Ghoul"
+description = "Optional Discord presence for Ghoul"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-ghoul-core = { path = "../ghoul-core" }
+discord-rich-presence = "1.1"
+thiserror = "2.0"
+tracing = "0.1"
 
 [lints]
 workspace = true
