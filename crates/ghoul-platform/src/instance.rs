@@ -117,7 +117,9 @@ pub(crate) mod imp {
         use windows::Win32::Foundation::{
             CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GetLastError, HANDLE,
         };
-        use windows::Win32::Storage::FileSystem::{PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
+        use windows::Win32::Storage::FileSystem::{
+            FlushFileBuffers, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile,
+        };
         use windows::Win32::System::Pipes::{
             ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
             PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
@@ -367,6 +369,12 @@ pub(crate) mod imp {
                 } {
                     tracing::debug!(%error, "pipe ack failed");
                 }
+                // A disconnect discards data the client has not read yet, so
+                // wait until the acknowledgement is consumed before resetting
+                // the pipe for the next connection.
+                if let Err(error) = unsafe { FlushFileBuffers(pipe.0) } {
+                    tracing::debug!(%error, "pipe ack flush failed");
+                }
                 if let Err(error) = unsafe { DisconnectNamedPipe(pipe.0) } {
                     tracing::debug!(%error, "pipe disconnect failed");
                 }
@@ -489,11 +497,14 @@ mod tests {
                 let _ = sender.send(uri);
             })
             .expect("listen");
-        forward(&name, "roblox-player:1+launchmode:play+launchtime:1700").expect("forward");
-        let message = receiver
-            .recv_timeout(Duration::from_secs(3))
-            .expect("forwarded URI");
-        assert_eq!(message, "roblox-player:1+launchmode:play+launchtime:1700");
+        let uri = "roblox-player:1+launchmode:play+launchtime:1700";
+        for _ in 0..3 {
+            forward(&name, uri).expect("forward");
+            let message = receiver
+                .recv_timeout(Duration::from_secs(3))
+                .expect("forwarded URI");
+            assert_eq!(message, uri);
+        }
     }
 
     #[test]
