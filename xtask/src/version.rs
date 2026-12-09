@@ -98,6 +98,9 @@ fn json_version(path: &Path) -> Result<Version> {
 }
 
 fn write_json_version(path: &Path, old: &Version, new: &Version) -> Result<()> {
+    if old == new {
+        return Ok(());
+    }
     let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
     let old_fragment = format!("\"version\": \"{old}\"");
     let new_fragment = format!("\"version\": \"{new}\"");
@@ -295,5 +298,19 @@ mod tests {
     fn reads_the_top_changelog_entry() {
         let changelog = "# Changelog\n\n## [0.2.1] - 2026-01-01\n### Added\n";
         assert_eq!(changelog_top(changelog), Some(version("0.2.1")));
+    }
+
+    #[test]
+    fn writing_the_same_json_version_is_a_no_op() {
+        let path = std::env::temp_dir().join(format!("ghoul-version-{}.json", std::process::id()));
+        let text = "{\n  \"version\": \"0.1.0\"\n}\n";
+        std::fs::write(&path, text).expect("write temp json");
+        super::write_json_version(&path, &version("0.1.0"), &version("0.1.0"))
+            .expect("same version is accepted");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read temp json"),
+            text
+        );
+        std::fs::remove_file(&path).expect("remove temp json");
     }
 }
