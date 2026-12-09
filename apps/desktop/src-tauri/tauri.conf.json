@@ -18,6 +18,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -28,5 +29,13 @@
     "license": "MIT OR Apache-2.0",
     "shortDescription": "Unofficial client bootstrapper for the Roblox Player",
     "longDescription": "Ghoul installs and updates the official Roblox Player client, handles roblox-player links, and runs from the system tray."
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/adezdev/ghoul/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg1NzE5RTVENjgyMEE1QjcKUldTM3BTQm9YWjV4aFNjdGxoSkd4YzFFZ1FVY2Z1T3dGYTdpVEJ6UFZFVG80Wm5BbzVYWlpqNG0K"
+    }
   }
 }

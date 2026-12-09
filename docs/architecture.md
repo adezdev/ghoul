@@ -78,6 +78,17 @@ The Discord application identifier is read from `GHOUL_DISCORD_APP_ID` at
 build time, with a runtime override for development. Without an identifier,
 presence cannot start and the rest of Ghoul is unaffected.
 
+## Self-update
+
+The updater plugin checks the GitHub release manifest on a normal start with a
+5 second timeout. A game link start skips the check. A newer release is
+downloaded in the background, verified against the configured public key, and
+stored in `%LOCALAPPDATA%\Ghoul\updates`. The next normal start checks again
+and installs the staged package; the Windows installer then closes and
+restarts Ghoul. Stale packages are removed when the endpoint reports no
+update. The private signing key stays outside the repository; see
+`docs/updater.md`.
+
 ## Settings
 
 The settings window edits the versioned TOML file through the desktop state.

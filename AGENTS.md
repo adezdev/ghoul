@@ -54,6 +54,7 @@ any OS. Windows APIs stay inside `ghoul-platform` behind `cfg(windows)`.
 | Full gate | `cargo xtask ci` |
 | Install hooks | `cargo xtask setup` |
 | Release | `cargo xtask release --level auto` |
+| Desktop bundle | `pnpm tauri build` in `apps/desktop` (set the signing variables from `docs/updater.md`) |
 
 `cargo xtask ci` runs the format check, clippy, tests, docs, `cargo deny
 check`, `typos`, `cargo xtask check`, and the frontend checks when the app
@@ -166,6 +167,8 @@ Applies to code, comments, docs, UI copy and commit messages.
   and an in-process version check run before the commit.
 - Cut a release after each phase that adds user-visible functionality. Tags
   stay local unless the user asks otherwise.
+- Update bundles are signed with the local key described in
+  `docs/updater.md`. Never commit the key, its password, or a signature file.
 
 ## Definition of done
 

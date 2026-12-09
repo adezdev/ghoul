@@ -6,14 +6,28 @@ the game, and can show Discord presence. Ghoul does not modify the client.
 
 ## Install
 
-No release is published yet. Ghoul is built from source below until the first
-tagged release appears.
+Ghoul is not published yet. Local tags exist for development, but there is no
+public release or update feed.
+
+Build it from source, then run the install mode once:
+
+```sh
+.\target\release\ghoul.exe --install
+```
+
+This registers `roblox-player` links and adds an entry under Installed apps for
+the current user. Start `ghoul.exe` normally to change settings. The app stays
+in the tray when its window closes. To remove the registry entries, run:
+
+```sh
+.\target\release\ghoul.exe --uninstall
+```
 
 ## Build from source
 
-Requirements: Windows 10 or newer, Rust 1.97.1 with the MSVC toolchain, Visual
-Studio Build Tools with the C++ workload, Node.js 22 or newer, pnpm 11, and
-WebView2 (included with Windows 11).
+Requirements: Windows 10 or newer, Rust 1.90 or newer with the MSVC toolchain
+(the pinned toolchain is 1.97.1), Visual Studio Build Tools with the C++
+workload, Node.js 22 or newer, pnpm 11, and WebView2 (included with Windows 11).
 
 ```sh
 cargo xtask setup
@@ -22,7 +36,16 @@ cargo build --workspace
 cargo xtask ci
 ```
 
-The desktop app lives in `apps/desktop` and builds with `pnpm tauri build`.
+The desktop app builds with:
+
+```sh
+cd apps/desktop
+pnpm tauri build
+```
+
+Installers land under `target/release/bundle`. A bundle build that creates
+updater artifacts needs the local signing variables described in
+`docs/updater.md`. The private key must never be committed.
 
 ## Layout
 

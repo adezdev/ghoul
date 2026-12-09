@@ -6,6 +6,7 @@ mod launch;
 mod presence;
 mod state;
 mod types;
+mod updates;
 mod windows;
 
 use std::ffi::OsString;
@@ -182,6 +183,7 @@ fn run_gui(initial: Option<String>) -> Result<()> {
     let _guard = guard;
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let paths = Paths::discover()?;
             paths.ensure()?;
@@ -200,11 +202,13 @@ fn run_gui(initial: Option<String>) -> Result<()> {
             windows::install_tray(app.handle())?;
 
             let handle = app.handle().clone();
+            let game_launch = initial.is_some();
             if let Some(uri) = initial {
                 launch::start(handle.clone(), Some(uri));
             } else if !start_in_tray {
                 windows::show_main(&handle)?;
             }
+            updates::start(app.handle(), game_launch);
 
             std::thread::spawn(move || {
                 for uri in receiver {
