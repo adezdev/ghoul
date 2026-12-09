@@ -1,0 +1,43 @@
+[changelog]
+header = """# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format follows Keep a Changelog and the project uses Semantic Versioning.
+"""
+body = """
+{% if version %}## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}{% else %}## [Unreleased]{% endif %}
+
+{% if commits | filter(attribute="breaking", value=true) | length > 0 %}### Breaking
+
+{% for commit in commits | filter(attribute="breaking", value=true) %}- {{ commit.message | split(pat="\n") | first | trim }}
+{% endfor %}
+
+{% endif %}{% for group, commits in commits | group_by(attribute="group") %}### {{ group }}
+
+{% for commit in commits %}- {{ commit.message | split(pat="\n") | first | trim }}
+{% endfor %}
+
+{% endfor %}"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+split_commits = false
+tag_pattern = "v[0-9]*"
+sort_commits = "oldest"
+commit_parsers = [
+    { message = "^fix.*security", group = "Security" },
+    { message = "^feat", group = "Added" },
+    { message = "^fix", group = "Fixed" },
+    { message = "^perf", group = "Performance" },
+    { message = "^refactor", group = "Changed" },
+    { message = "^docs", group = "Changed" },
+    { message = "^style", group = "Changed" },
+    { message = "^test", group = "Changed" },
+    { message = "^build", group = "Changed" },
+    { message = "^ci", group = "Changed" },
+    { message = "^chore", group = "Changed" },
+    { message = "^revert", group = "Removed" },
+]

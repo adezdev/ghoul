@@ -1,0 +1,17 @@
+[package]
+name = "ghoul-cli"
+description = "Development command line driver for the Ghoul pipeline"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+ghoul-core = { path = "../ghoul-core" }
+ghoul-deploy = { path = "../ghoul-deploy" }
+
+[lints]
+workspace = true
