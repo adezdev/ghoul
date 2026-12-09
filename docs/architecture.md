@@ -38,8 +38,8 @@ The deployment pipeline is:
 5. extract into the target directory, rejecting unsafe zip entries;
 6. write the version marker and remove old versions.
 
-All network calls have a timeout and retries with resume where the server
-supports range requests.
+All network calls have a connect timeout, an overall request timeout and a
+bounded retry count.
 
 ## Verified service behavior
 
@@ -51,10 +51,39 @@ Checked on 2026-12-09 against the live service.
 | `GET https://clientsettingscdn.roblox.com/v1/client-version/WindowsPlayer` | 200, same fields for the default channel |
 | `GET https://setup.rbxcdn.com/version-70bb79661b974de9-rbxManifest.txt` | 200, alternating file path and md5 lines, no header |
 | `GET https://setup.rbxcdn.com/version-70bb79661b974de9-rbxPkgManifest.txt` | 200, first line `v0`, then blocks of package name, md5, compressed size, uncompressed size |
+| `GET https://setup-aws.rbxcdn.com/version-70bb79661b974de9-rbxPkgManifest.txt` | 200, same manifest |
+| `GET https://setup-ak.rbxcdn.com/version-70bb79661b974de9-rbxPkgManifest.txt` | 200, same manifest |
+| `GET https://setup.rbxcdn.com/version-70bb79661b974de9-content-terrain.zip` | 200, 4807 bytes, md5 `fe7b3ecee91e83f9fade72e8b0f4d47f` matches the manifest |
 | `GET https://setup.rbxcdn.com/` | 403, the directory listing is not public |
 
+`clientsettingscdn.roblox.com` and `clientsettings.roblox.com` both serve the
+version endpoint. `setup.rbxcdn.com`, `setup-aws.rbxcdn.com` and
+`setup-ak.rbxcdn.com` all serve manifests and packages.
+
 The package manifest uses md5, so Ghoul verifies md5. Package URLs follow
-`https://setup.rbxcdn.com/<version hash>-<package name>`.
+`https://setup.rbxcdn.com/<version hash>-<package name>`. A download counts as
+complete only when both the size and the digest match the manifest.
+
+Some official packages do not use portable zip names. `content-configs.zip`
+contains directory entries that start with a backslash (`\`) and files with
+backslashes as separators. Extraction treats a backslash as a separator, drops
+leading and trailing separators from directory entries, and still rejects any
+entry with `..`, an absolute path, a drive prefix, a stream colon, a reserved
+device name or a trailing dot or space.
+
+The manifest mixes archives and plain files. `RobloxPlayerInstaller.exe` is a
+13.8 MB executable, not a zip. Ghoul extracts names that end in `.zip` and
+places every other package as a file in the version directory. A full live
+install of 22 packages completed, and the result contained the same files as
+the official version directory, including `RobloxPlayerBeta.exe` and
+`RobloxPlayerInstaller.exe`.
+
+Retries restart a package from the beginning. Resuming with a range request
+is not used: a server may ignore the range and return the whole file, and the
+package sizes stay modest. A failed attempt leaves a partial file that the
+next attempt truncates. The three CDN hosts are tried in order; a later host
+is used only when an earlier one fails before the body arrives, because a
+partial body has already reached the sink.
 
 ## Decisions
 

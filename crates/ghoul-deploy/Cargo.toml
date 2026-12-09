@@ -10,7 +10,22 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+futures-util = "0.3"
 ghoul-core = { path = "../ghoul-core" }
+md5 = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.48", features = ["fs", "io-util", "sync", "time"] }
+tracing = "0.1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"
+tokio = { version = "1.48", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"
 
 [lints]
 workspace = true

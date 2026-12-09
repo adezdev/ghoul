@@ -131,12 +131,13 @@ fn trailer_problem(body: &str) -> Option<String> {
         return None;
     }
     for line in lines {
-        if let Some((name, _)) = line.split_once(": ") {
-            if name != "BREAKING CHANGE" && name != "Refs" {
-                return Some(format!(
-                    "trailer `{name}` is not allowed; only BREAKING CHANGE and Refs are"
-                ));
-            }
+        if let Some((name, _)) = line.split_once(": ")
+            && name != "BREAKING CHANGE"
+            && name != "Refs"
+        {
+            return Some(format!(
+                "trailer `{name}` is not allowed; only BREAKING CHANGE and Refs are"
+            ));
         }
     }
     None

@@ -63,20 +63,20 @@ fn set_workspace_version(text: &str, version: &Version) -> Result<String> {
             out.push_str(line);
             continue;
         }
-        if in_section && !replaced {
-            if let Some(rest) = trimmed.strip_prefix("version") {
-                if rest.trim_start().starts_with('=') {
-                    let indent = &line[..line.len() - line.trim_start().len()];
-                    let newline = if line.ends_with('\n') { "\n" } else { "" };
-                    out.push_str(indent);
-                    out.push_str("version = \"");
-                    out.push_str(&version.to_string());
-                    out.push('"');
-                    out.push_str(newline);
-                    replaced = true;
-                    continue;
-                }
-            }
+        if in_section
+            && !replaced
+            && let Some(rest) = trimmed.strip_prefix("version")
+            && rest.trim_start().starts_with('=')
+        {
+            let indent = &line[..line.len() - line.trim_start().len()];
+            let newline = if line.ends_with('\n') { "\n" } else { "" };
+            out.push_str(indent);
+            out.push_str("version = \"");
+            out.push_str(&version.to_string());
+            out.push('"');
+            out.push_str(newline);
+            replaced = true;
+            continue;
         }
         out.push_str(line);
     }
@@ -176,10 +176,10 @@ pub(crate) fn check() -> Result<()> {
     .context("Cargo.lock is stale; run cargo metadata and commit the lockfile")?;
 
     let changelog = fs::read_to_string(root.join("CHANGELOG.md")).context("read CHANGELOG.md")?;
-    if let Some(top) = changelog_top(&changelog) {
-        if top != version {
-            bail!("top changelog entry is {top}, workspace is {version}");
-        }
+    if let Some(top) = changelog_top(&changelog)
+        && top != version
+    {
+        bail!("top changelog entry is {top}, workspace is {version}");
     }
 
     tracing::info!(%version, "versions consistent");

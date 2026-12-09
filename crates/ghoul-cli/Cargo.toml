@@ -10,8 +10,12 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+anyhow = "1.0"
 ghoul-core = { path = "../ghoul-core" }
 ghoul-deploy = { path = "../ghoul-deploy" }
+tokio = { version = "1.48", features = ["macros", "rt-multi-thread"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "fmt"] }
 
 [lints]
 workspace = true
