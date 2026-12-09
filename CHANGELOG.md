@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file.
 
 The format follows Keep a Changelog and the project uses Semantic Versioning.
+## [0.1.5] - 2026-12-09
+
+### Fixed
+
+- select the current installer
+
+
 ## [0.1.4] - 2026-12-09
 
 ### Added
@@ -13,6 +20,7 @@ The format follows Keep a Changelog and the project uses Semantic Versioning.
 ### Changed
 
 - add build command
+- v0.1.4
 
 
 ## [0.1.3] - 2026-12-09
