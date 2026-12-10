@@ -39,6 +39,12 @@ fn fixture_query() -> String {
 
 /// Opens the home window, creating it when the webview was destroyed.
 pub(crate) fn show_main(app: &AppHandle) -> tauri::Result<()> {
+    #[cfg(debug_assertions)]
+    if std::env::var("GHOUL_UI_SPLASH").is_ok_and(|value| value == "1") {
+        show_splash(app)?;
+        return Ok(());
+    }
+
     if let Some(window) = app.get_webview_window("main") {
         window.unminimize()?;
         window.show()?;

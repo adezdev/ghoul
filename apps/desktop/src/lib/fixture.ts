@@ -42,8 +42,9 @@ function fixtureName(): string | null {
   return params()?.get("fixture") ?? null;
 }
 
-function fixtureTheme(): "light" | "dark" {
-  return params()?.get("theme") === "light" ? "light" : "dark";
+function fixtureTheme(): AppView["theme"] {
+  const value = params()?.get("theme");
+  return value === "light" || value === "high-contrast" ? value : "dark";
 }
 
 function fixturePage(fallback: PageId): PageId {
@@ -64,11 +65,11 @@ function baseView(): AppView {
   const now = Date.now();
   return {
     version: packageInfo.version,
-    portableDir: "C:\\GhoulTest\\debug",
+    portableDir: "C:\\GhoulPortable",
     portable: true,
     channel: "LIVE",
-    installDir: "C:\\GhoulTest\\debug",
-    defaultInstallDir: "C:\\GhoulTest\\debug",
+    installDir: "C:\\GhoulPortable",
+    defaultInstallDir: "C:\\GhoulPortable",
     installDirIsCustom: false,
     presence: true,
     presenceAvailable: true,
@@ -76,7 +77,7 @@ function baseView(): AppView {
     launchAtLogin: false,
     startInTray: true,
     protocolRegistered: false,
-    logsDir: "C:\\GhoulTest\\debug\\logs",
+    logsDir: "C:\\GhoulPortable\\logs",
     theme: fixtureTheme(),
     density: "compact",
     accentPreference: "ghoul",
@@ -152,6 +153,18 @@ export function fixtureState(): FixtureState | null {
         total: 253_838_299,
       };
       state.throughput = [1.4e6, 2.2e6, 1.8e6, 2.8e6, 2.1e6, 2.6e6, 2.3e6];
+      return state;
+    }
+    case "home-empty": {
+      state.view.client = { installedVersion: null, installedHash: null };
+      state.view.update = {
+        status: "idle",
+        version: null,
+        checkedAt: 0,
+        error: null,
+      };
+      state.versions = [];
+      state.page = "home";
       return state;
     }
     case "client-two": {

@@ -256,6 +256,9 @@ export class AppStore {
   }
 
   async loadLog(silent = false): Promise<void> {
+    if (__GHOUL_FIXTURE__ && this.log) {
+      return;
+    }
     if (!isTauri()) {
       return;
     }

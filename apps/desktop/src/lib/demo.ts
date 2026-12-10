@@ -40,11 +40,11 @@ export function demoView(): AppView {
   const empty = previewEmpty();
   return {
     version: packageInfo.version,
-    portableDir: "C:\\GhoulTest\\debug",
+    portableDir: "C:\\GhoulPortable",
     portable: true,
     channel: "LIVE",
-    installDir: "C:\\GhoulTest\\debug",
-    defaultInstallDir: "C:\\GhoulTest\\debug",
+    installDir: "C:\\GhoulPortable",
+    defaultInstallDir: "C:\\GhoulPortable",
     installDirIsCustom: false,
     presence: true,
     presenceAvailable: true,
@@ -52,7 +52,7 @@ export function demoView(): AppView {
     launchAtLogin: false,
     startInTray: true,
     protocolRegistered: false,
-    logsDir: "C:\\GhoulTest\\debug\\logs",
+    logsDir: "C:\\GhoulPortable\\logs",
     theme: previewTheme(),
     density: previewDensity(),
     accentPreference: "ghoul",
@@ -119,7 +119,7 @@ export function demoLog(): LogView {
   const time = (seconds: number) =>
     new Date(now - 120_000 + seconds * 1000).toISOString();
   return {
-    path: "C:\\GhoulTest\\debug\\logs\\ghoul.log.2026-12-10",
+    path: "C:\\GhoulPortable\\logs\\ghoul.log.2026-12-10",
     truncated: true,
     lines: [
       `${time(0)}  INFO ghoul: Ghoul starting version="${packageInfo.version}" portable=true`,
@@ -127,7 +127,7 @@ export function demoLog(): LogView {
       `${time(2)}  INFO ghoul_desktop::presence: connected to Discord IPC`,
       `${time(3)} DEBUG ghoul_activity::tail: opened client log 0.750.0.7502041_20261210T184402Z_Player_7A3E1_last.log`,
       `${time(4)}  INFO ghoul_activity::event: joined place 1818`,
-      `${time(5)} DEBUG ghoul_desktop::state: saved settings path="C:\\GhoulTest\\debug\\settings.toml"`,
+      `${time(5)} DEBUG ghoul_desktop::state: saved settings path="C:\\GhoulPortable\\settings.toml"`,
       `${time(6)}  WARN ghoul_desktop::updates: update check timed out`,
       `${time(7)}  INFO ghoul_desktop::client_update: client version check finished version="0.751.0.7512042" current=false`,
       `${time(8)} DEBUG ghoul_platform::appearance: accent color #63C7E8`,
