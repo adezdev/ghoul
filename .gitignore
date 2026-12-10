@@ -12,3 +12,4 @@ apps/desktop/src/lib/bindings/
 apps/desktop/.svelte-kit/
 .DS_Store
 Thumbs.db
+docs/reference/
