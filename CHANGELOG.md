@@ -3,6 +3,25 @@
 All notable changes to this project are documented in this file.
 
 The format follows Keep a Changelog and the project uses Semantic Versioning.
+## [0.1.8] - 2026-12-10
+
+### Added
+
+- time out and cancel stalled downloads
+- show install progress and cancel in place
+
+
+### Changed
+
+- cover stalled downloads and partial cleanup
+- cover stalled installs and rejected commands
+
+
+### Fixed
+
+- keep window work off the event thread
+
+
 ## [0.1.7] - 2026-12-10
 
 ### Added
@@ -15,6 +34,7 @@ The format follows Keep a Changelog and the project uses Semantic Versioning.
 - add interface screenshots
 - audit WCAG contrast for every theme
 - refresh portable window screenshots
+- v0.1.7
 
 
 ## [0.1.6] - 2026-12-10
