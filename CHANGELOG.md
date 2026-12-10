@@ -3,6 +3,20 @@
 All notable changes to this project are documented in this file.
 
 The format follows Keep a Changelog and the project uses Semantic Versioning.
+## [0.1.7] - 2026-12-10
+
+### Added
+
+- add accent and appearance settings
+
+
+### Changed
+
+- add interface screenshots
+- audit WCAG contrast for every theme
+- refresh portable window screenshots
+
+
 ## [0.1.6] - 2026-12-10
 
 ### Added
@@ -19,6 +33,7 @@ The format follows Keep a Changelog and the project uses Semantic Versioning.
 - ignore reference screenshots
 - add design spec
 - document the interface and parity
+- v0.1.6
 
 
 ## [0.1.5] - 2026-12-09
