@@ -300,6 +300,7 @@ function results(name: ThemeName) {
   // Primary and close buttons use their fill alone, so the fill must reach 3:1.
   check("accent fill on base", theme.accent, theme.surfaces.base, 3);
   check("on-accent text on accent", theme.onAccent, theme.accent, 4.5);
+  check("switch knob on accent fill", theme.onAccent, theme.accent, 4.5);
   check("close fill on base", theme.token("--close-hover"), theme.surfaces.base, 3);
   check(
     "on-close text on close fill",
@@ -317,4 +318,28 @@ describe("WCAG token audit", () => {
       expect(results(name), `${name} token failures`).toEqual([]);
     });
   }
+});
+
+describe("primary accent foreground", () => {
+  const buttonCss = readFileSync(
+    new URL("./ui/Button.svelte", import.meta.url),
+    "utf8",
+  );
+  const splitCss = readFileSync(
+    new URL("./ui/SplitButton.svelte", import.meta.url),
+    "utf8",
+  );
+  const switchCss = readFileSync(
+    new URL("./ui/Switch.svelte", import.meta.url),
+    "utf8",
+  );
+
+  it("uses the on-accent token for buttons and the switch knob", () => {
+    expect(buttonCss).toContain("var(--on-accent)");
+    expect(splitCss).toContain("var(--on-accent)");
+    expect(switchCss).toContain("var(--on-accent)");
+    expect(switchCss).toMatch(
+      /\.track\.on \.thumb\s*\{[^}]*background: var\(--on-accent\);/,
+    );
+  });
 });
