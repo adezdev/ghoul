@@ -83,6 +83,42 @@ They cover a fresh machine, an existing handler, a missing key, a handler that
 another program took over between install and uninstall, a repeated install,
 and the Game links toggle. No test writes the real registry.
 
+## Checking the real protocol handler
+
+The registry tests use an in-memory backend. The real handler is checked in
+Windows Sandbox or a virtual machine, never on a working machine.
+
+Windows Sandbox keeps every registry change inside a throwaway desktop and
+removes it when the sandbox closes. Enable it in "Turn Windows features on or
+off", restart, and open "Windows Sandbox".
+
+1. Put the built `dist/debug` or `dist/release` folder in a folder that the
+   sandbox can read, and start the sandbox.
+2. Open a Command Prompt in that folder.
+3. Record the current state: `reg query "HKCU\Software\Classes\roblox-player" /s`
+   and `reg query "HKCU\Software\Classes\roblox" /s`. Both keys are missing in
+   a fresh sandbox.
+4. Run the executable and use Launch client once, so a game link has a client
+   to start.
+5. Run `ghoul-<version>-x64-<profile>.exe --install`. Check that
+   `%LOCALAPPDATA%\Ghoul\handler-backup.txt` exists and that the `reg query`
+   output from step 3 now names the Ghoul executable.
+6. Open `roblox-player:1+launchmode:app` from the Run dialog. Ghoul must open
+   and start the client.
+7. Run `ghoul-<version>-x64-<profile>.exe --uninstall`. Check that both keys
+   match step 3 again, that the uninstall entry is gone, and that
+   `handler-backup.txt` is deleted.
+8. Install the official Roblox player in the sandbox first, then repeat steps
+   5 and 7. The official `roblox-player` command must come back after the
+   uninstall.
+9. Take the handler over between install and uninstall:
+   `reg add "HKCU\Software\Classes\roblox-player\shell\open\command" /ve /d "\"C:\Other\app.exe\" \"%1\"" /f`
+   then run `--uninstall`. Ghoul must keep the other command, log the reason,
+   and still remove the uninstall entry.
+10. Run `--install` twice. `handler-backup.txt` must still hold the values from
+    before the first install.
+11. Close the sandbox. Every registry change is discarded.
+
 ## Discord presence
 
 Presence is opt-in and off by default. A dedicated worker thread owns the
