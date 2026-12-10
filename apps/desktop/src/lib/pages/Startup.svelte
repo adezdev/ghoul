@@ -19,7 +19,7 @@
     <SettingGroup title="At sign-in">
       <SettingRow
         id="setting-start-login"
-        icon="startup"
+        icon="windows"
         title="Start with Windows"
         description={view.portable
           ? "Portable mode does not change the sign-in entry."
@@ -36,7 +36,7 @@
 
       <SettingRow
         id="setting-start-tray"
-        icon="client"
+        icon="tray"
         title="Start in the tray"
         description="A manual start opens only the tray icon. Game links still show the launch window."
         highlighted={app.highlightId === "setting-start-tray"}
@@ -53,7 +53,7 @@
     <SettingGroup title="Links">
       <SettingRow
         id="setting-links"
-        icon="external"
+        icon="link"
         title="Game links"
         description={view.portable
           ? "Portable mode leaves the system handler unchanged."

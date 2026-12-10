@@ -67,7 +67,7 @@
     <SettingGroup title="Theme">
       <SettingRow
         id="setting-theme"
-        icon="appearance"
+        icon="theme"
         title="Theme"
         description="Follow Windows until you choose a theme."
         highlighted={app.highlightId === "setting-theme"}
@@ -83,7 +83,7 @@
 
       <SettingRow
         id="setting-density"
-        icon="appearance"
+        icon="density"
         title="Density"
         description="Row height for lists and settings."
         highlighted={app.highlightId === "setting-density"}
@@ -101,7 +101,7 @@
     <SettingGroup title="Color and layout">
       <SettingRow
         id="setting-accent"
-        icon="appearance"
+        icon="color"
         title="Accent"
         description="Ghoul uses the ghost cyan. Windows follows your system accent."
         highlighted={app.highlightId === "setting-accent"}
@@ -117,7 +117,7 @@
 
       <SettingRow
         id="setting-rail"
-        icon="appearance"
+        icon="rail"
         title="Navigation rail"
         description="Show labels, or icons only. The toggle above the rail changes it too."
         highlighted={app.highlightId === "setting-rail"}

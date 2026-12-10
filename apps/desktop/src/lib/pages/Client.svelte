@@ -136,7 +136,7 @@
     <SettingGroup title="Installation">
       <SettingRow
         id="setting-channel"
-        icon="install"
+        icon="channel"
         title="Update channel"
         description="The Roblox client version channel."
         highlighted={app.highlightId === "setting-channel"}

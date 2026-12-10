@@ -1,6 +1,16 @@
 <script module lang="ts">
   import IconAbout from "~icons/fluent/info-24-regular";
   import IconAppearance from "~icons/fluent/paint-brush-24-regular";
+  import IconChannel from "~icons/fluent/arrow-swap-24-regular";
+  import IconColor from "~icons/fluent/color-24-regular";
+  import IconDensity from "~icons/fluent/text-density-24-regular";
+  import IconLink from "~icons/fluent/link-24-regular";
+  import IconPerson from "~icons/fluent/person-24-regular";
+  import IconPulse from "~icons/fluent/pulse-24-regular";
+  import IconRail from "~icons/fluent/panel-left-24-regular";
+  import IconTheme from "~icons/fluent/dark-theme-24-regular";
+  import IconTray from "~icons/fluent/arrow-minimize-24-regular";
+  import IconWindows from "~icons/fluent/window-new-24-regular";
   import IconCheck from "~icons/fluent/checkmark-24-regular";
   import IconChevronDown from "~icons/fluent/chevron-down-24-regular";
   import IconChevronRight from "~icons/fluent/chevron-right-24-regular";
@@ -31,13 +41,16 @@
   const icons = {
     about: IconAbout,
     appearance: IconAppearance,
+    channel: IconChannel,
     check: IconCheck,
     chevronDown: IconChevronDown,
     chevronRight: IconChevronRight,
     chevronUp: IconChevronUp,
     client: IconClient,
     close: IconClose,
+    color: IconColor,
     copy: IconCopy,
+    density: IconDensity,
     external: IconExternal,
     folder: IconFolder,
     home: IconHome,
@@ -45,10 +58,15 @@
     install: IconInstall,
     integrations: IconIntegrations,
     launch: IconLaunch,
+    license: IconLogs,
+    link: IconLink,
     logs: IconLogs,
     maximize: IconMaximize,
     menu: IconMenu,
     minimize: IconMinimize,
+    person: IconPerson,
+    pulse: IconPulse,
+    rail: IconRail,
     refresh: IconRefresh,
     remove: IconRemove,
     repair: IconRepair,
@@ -57,6 +75,9 @@
     settings: IconSettings,
     sort: IconSort,
     startup: IconStartup,
+    theme: IconTheme,
+    tray: IconTray,
+    windows: IconWindows,
   } as const;
 
   export type IconName = keyof typeof icons;

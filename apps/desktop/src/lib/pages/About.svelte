@@ -76,7 +76,7 @@
       </SettingRow>
       <SettingRow
         id="about-license"
-        icon="info"
+        icon="license"
         title="License"
         description="MIT or Apache-2.0, at your choice."
       >

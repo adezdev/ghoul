@@ -31,7 +31,7 @@
     <SettingGroup title="Discord">
       <SettingRow
         id="setting-presence"
-        icon="integrations"
+        icon="person"
         title="Discord presence"
         description={presenceDescription}
         highlighted={app.highlightId === "setting-presence"}
@@ -53,7 +53,7 @@
     >
       <SettingRow
         id="setting-activity"
-        icon="logs"
+        icon="pulse"
         title="Track game activity"
         description="Reads the local client log. It never leaves this computer."
         highlighted={app.highlightId === "setting-activity"}
