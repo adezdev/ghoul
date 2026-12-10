@@ -3,6 +3,19 @@
 All notable changes to this project are documented in this file.
 
 The format follows Keep a Changelog and the project uses Semantic Versioning.
+## [0.1.11] - 2026-12-10
+
+### Changed
+
+- allow pushing only on explicit request
+- describe updater feed behavior
+
+
+### Fixed
+
+- handle unpublished update feeds
+
+
 ## [0.1.10] - 2026-12-10
 
 ### Added
@@ -15,6 +28,7 @@ The format follows Keep a Changelog and the project uses Semantic Versioning.
 
 - cover recorded links and log redaction
 - document a sandbox test for the handler
+- v0.1.10
 
 
 ### Fixed
