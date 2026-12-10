@@ -8,7 +8,8 @@
 
 use std::path::PathBuf;
 
-pub mod instance;
+pub mod appearance;
+mod instance;
 pub mod integration;
 pub mod launch;
 
