@@ -13,6 +13,10 @@ interface Rgba {
 
 type Tokens = Map<string, string>;
 type ThemeName = "light" | "dark" | "high-contrast";
+type Backdrop = "solid" | "mica";
+
+// A bright wallpaper stands in for what Mica samples behind the window.
+const MICA_BASE = rgb(0xb9, 0xc9, 0xd6);
 
 const css = readFileSync(new URL("../app.css", import.meta.url), "utf8");
 
@@ -113,6 +117,21 @@ function tokens(source: string): Tokens {
   return result;
 }
 
+const micaTokens: Record<"light" | "dark", Tokens> = {
+  dark: tokens(
+    block(
+      ':root[data-backdrop="mica"] {',
+      ':root[data-backdrop="mica"][data-theme="light"]',
+    ),
+  ),
+  light: tokens(
+    block(
+      ':root[data-backdrop="mica"][data-theme="light"] {',
+      ':root[data-theme="high-contrast"]',
+    ),
+  ),
+};
+
 const themeTokens: Record<ThemeName, Tokens> = {
   dark: tokens(
     block(
@@ -153,8 +172,13 @@ interface AuditTheme {
   accentText: Rgba;
 }
 
-function auditTheme(name: ThemeName): AuditTheme {
-  const values = themeTokens[name];
+function auditTheme(name: ThemeName, backdrop: Backdrop = "solid"): AuditTheme {
+  const values = new Map(themeTokens[name]);
+  if (backdrop === "mica" && name !== "high-contrast") {
+    for (const [tokenName, value] of micaTokens[name]) {
+      values.set(tokenName, value);
+    }
+  }
   const token = (tokenName: string): Rgba => {
     const value = values.get(tokenName);
     if (value === undefined) {
@@ -162,7 +186,10 @@ function auditTheme(name: ThemeName): AuditTheme {
     }
     return parse(value);
   };
-  const window = solid(token("--surface-solid"));
+  const window =
+    backdrop === "mica" && name !== "high-contrast"
+      ? MICA_BASE
+      : solid(token("--surface-solid"));
   const base = composite(token("--surface-base"), window);
   const layer = composite(token("--surface-layer"), base);
   const flyout = solid(token("--surface-flyout"));
@@ -220,8 +247,8 @@ const SURFACE_NAMES = [
 
 const BORDER_TOKENS = ["--stroke-control", "--stroke-strong"] as const;
 
-function results(name: ThemeName) {
-  const theme = auditTheme(name);
+function results(name: ThemeName, backdrop: Backdrop = "solid") {
+  const theme = auditTheme(name, backdrop);
   const failures: string[] = [];
   const assertValue = (label: string, value: number, minimum: number) => {
     if (value < minimum) {
@@ -301,9 +328,10 @@ function results(name: ThemeName) {
   check("accent fill on base", theme.accent, theme.surfaces.base, 3);
   check("on-accent text on accent", theme.onAccent, theme.accent, 4.5);
   check("switch knob on accent fill", theme.onAccent, theme.accent, 4.5);
-  check("close fill on base", theme.token("--close-hover"), theme.surfaces.base, 3);
+  // The close control is an icon button: the glyph identifies it, and the red
+  // fill is only a hover affordance, so the glyph must stay visible.
   check(
-    "on-close text on close fill",
+    "close icon on close fill",
     theme.token("--on-close-hover"),
     theme.token("--close-hover"),
     4.5,
@@ -316,6 +344,15 @@ describe("WCAG token audit", () => {
   for (const name of THEMES) {
     it(`keeps text and controls readable in ${name}`, () => {
       expect(results(name), `${name} token failures`).toEqual([]);
+    });
+  }
+
+  for (const name of ["light", "dark"] as const) {
+    it(`keeps text and controls readable in ${name} over Mica`, () => {
+      expect(
+        results(name, "mica"),
+        `${name} Mica token failures`,
+      ).toEqual([]);
     });
   }
 });

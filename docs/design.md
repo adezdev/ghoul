@@ -4,7 +4,7 @@ The shell is Windows 11: Mica, a title bar, a collapsible navigation rail, a pag
 
 ## Material and color
 
-The window uses Mica through `window-vibrancy`. The webview and body are transparent. Page surfaces are translucent fills over Mica. Acrylic is tried when Mica fails, and the solid tokens are used when both fail. The applied backdrop is `mica`, `acrylic` or `opaque`; it is logged and shown on the About page. The root attribute is `data-backdrop`. High contrast always uses solid system colors.
+The window uses Mica through `window-vibrancy`. The webview, body, title bar and rail are transparent. Page surfaces are translucent fills over Mica; dark uses `rgba(32,32,32,.88)` and light uses `rgba(243,243,243,.86)`. Acrylic is tried when Mica fails, and the window uses `surface-solid` when both fail. The applied backdrop is `mica`, `acrylic` or `opaque`; it is logged and shown on the About page. The root attribute is `data-backdrop`. High contrast always uses solid system colors.
 
 Values below are the implemented tokens in `apps/desktop/src/app.css`; color values come from the WinUI theme resources in `Common_themeresources_any.xaml`.
 
@@ -12,6 +12,7 @@ Values below are the implemented tokens in `apps/desktop/src/app.css`; color val
 | --- | --- | --- |
 | `surface-solid` | `#202020` | `#F3F3F3` |
 | `surface-base` | `rgba(32,32,32,.88)` | `rgba(243,243,243,.92)` |
+| `surface-base` over Mica | `rgba(32,32,32,.88)` | `rgba(243,243,243,.86)` |
 | `surface-layer` | `rgba(58,58,58,.30)` | `rgba(255,255,255,.50)` |
 | `surface-flyout` | `#2C2C2C` | `#FFFFFF` |
 | `surface-control` | `rgba(255,255,255,.06)` | `rgba(255,255,255,.70)` |
@@ -23,15 +24,15 @@ Values below are the implemented tokens in `apps/desktop/src/app.css`; color val
 | `stroke-divider` | `rgba(255,255,255,.08)` | `rgba(0,0,0,.059)` |
 | `text-primary` | `#FFFFFF` | `rgba(0,0,0,.894)` |
 | `text-secondary` | `rgba(255,255,255,.77)` | `rgba(0,0,0,.62)` |
-| `text-disabled` | `rgba(255,255,255,.57)` | `rgba(0,0,0,.57)` |
+| `text-disabled` | `rgba(255,255,255,.60)` | `rgba(0,0,0,.57)` |
 | `status-success` | `#6CCB5F` | `#0F7B0F` |
-| `status-caution` | `#FCE100` | `#9D5D00` |
+| `status-caution` | `#FCE100` | `#8F5500` |
 | `status-critical` | `#FF99A4` | `#C42B1C` |
 | `close-hover` | `#CD3021` | `#C42B1C` |
 
 Text uses primary and secondary for information. Tertiary text is not used for information. Disabled text keeps 4.5:1 even though WCAG exempts inactive controls. The dark window scrim renders at 0.88 opacity so wallpaper variation cannot push secondary text below AA. Semantic colors always appear next to text, never as color alone.
 
-`contrast.test.ts` parses the tokens above, composites translucent values over each surface and checks every text token at 4.5:1 and focus rings, meaningful borders and state fills at 3:1. High contrast is checked with the nominal Windows High Contrast Black system palette. Divider lines and passive hover fills are decorative; a control passes when either its fill or its 3:1 border defines the boundary.
+`contrast.test.ts` parses the tokens above, composites translucent values over each surface and checks every text token at 4.5:1 and focus rings, meaningful borders and state fills at 3:1. It repeats the audit for the Mica token set over a bright wallpaper color. High contrast is checked with the nominal Windows High Contrast Black system palette. Divider lines and passive hover fills are decorative; a control passes when either its fill or its 3:1 border defines the boundary.
 
 ### Accent
 
@@ -67,7 +68,7 @@ Icons are Fluent System Icons at 14 to 16px in controls and 20px in settings row
 1. Title bar: ghost mark, "Ghoul", a centered search button that opens the palette, a portable label with the data directory in its tooltip, and minimize, maximize or restore, and close. The bar is the drag region and double-clicks to maximize.
 2. Rail: icon and label rows. The selected row has a 3 by 16px accent pill at its left edge and a subtle fill. A hamburger toggles the rail; the `rail` setting remembers it, so the toggle and the Appearance page stay in sync. Collapsed rows show label and shortcut tooltips. About is pinned at the bottom.
 3. Page header: title left, the page's command bar right. No subtitle, no hero.
-4. Footer: version, channel, client state, update state and presence on the left. Each opens the page that explains it. A Launch split button on the right becomes Install when no client exists; its menu holds Repair and launch. Launch is visible on every page.
+4. Footer: version, channel, client state, update state and presence on the left. Status dots appear only for client state, update state and presence; version and channel are plain text. Each opens the page that explains it. A Launch split button on the right becomes Install when no client exists; its menu holds Repair and launch. Launch is visible on every page.
 
 ## Pages
 
@@ -89,7 +90,7 @@ Install, Launch and Repair from the main window show their progress there: the f
 
 ## Splash
 
-The launch window is fixed at 420 by 244 and never resizes between states. It appears for `roblox-player:` launches and for launches from the tray. Install, Launch and Repair started in the main window do not show it; their progress stays on Home. It shows the ghost mark, one status line, a 3px Fluent progress bar and a Cancel button. Determinate progress eases; resolving uses the indeterminate animation. A failure replaces the status with "Launch failed", a short cause, Retry and View log. A finished install shows the version and Starting Roblox, or Client ready for a repair without launch. The window fades in once. It applies the saved or system theme and follows system theme changes.
+The launch window is fixed at 420 by 244 and never resizes between states. It appears for `roblox-player:` launches and for launches from the tray. Install, Launch and Repair started in the main window do not show it; their progress stays on Home. It shows the ghost mark, one status line, a 3px Fluent progress bar, a detail line and a Cancel button. The detail line shows the version, bytes done of total and throughput when known, and holds its space when not. Determinate progress eases; resolving uses the indeterminate animation. A failure replaces the status with "Launch failed", a short cause, Retry and View log, and removes the progress track without moving the controls. A finished install shows the version and Starting Roblox, or Client ready for a repair without launch. The window fades in once. It applies the saved or system theme and follows system theme changes.
 
 ## Components
 

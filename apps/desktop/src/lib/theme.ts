@@ -11,8 +11,10 @@ interface Rgb {
 const GHOST_ACCENT = "#63c7e8";
 const WHITE: Rgb = { r: 255, g: 255, b: 255 };
 const BLACK: Rgb = { r: 0, g: 0, b: 0 };
-const DARK_BASE: Rgb = { r: 0x20, g: 0x20, b: 0x20 };
-const LIGHT_BASE: Rgb = { r: 0xf3, g: 0xf3, b: 0xf3 };
+// Worst-case surfaces: --surface-base composited over a bright Mica wallpaper.
+// Accents and their text must stay readable on both Mica and solid surfaces.
+const DARK_BASE: Rgb = { r: 50, g: 52, b: 54 };
+const LIGHT_BASE: Rgb = { r: 235, g: 236, b: 237 };
 
 export function parseColor(value: string): Rgb | null {
   const text = value.trim();
@@ -200,7 +202,6 @@ export function applyAppearance(view: AppView): ResolvedTheme {
       ? "opaque"
       : view.backdrop;
   root.dataset.backdrop = backdrop;
-  root.dataset.material = backdrop === "opaque" ? "solid" : "mica";
   applyAccent(view.accent || GHOST_ACCENT, theme);
   return theme;
 }

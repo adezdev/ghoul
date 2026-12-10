@@ -30,6 +30,17 @@
     { label: "Close palette or flyout", keys: "Esc" },
   ];
 
+  const materialText = $derived.by(() => {
+    switch (view.backdrop) {
+      case "mica":
+        return "Mica samples the desktop wallpaper.";
+      case "acrylic":
+        return "Mica is unavailable, so Acrylic is applied.";
+      default:
+        return "Solid surfaces. Windows transparency effects may be off.";
+    }
+  });
+
   const update = $derived(view.appUpdate);
   const updateText = $derived.by(() => {
     switch (update.status) {
@@ -62,6 +73,14 @@
     <SettingGroup title="Application">
       <SettingRow id="about-version" icon="about" title="Version">
         <span class="value mono">{view.version}</span>
+      </SettingRow>
+      <SettingRow
+        id="about-backdrop"
+        icon="theme"
+        title="Window material"
+        description={materialText}
+      >
+        <span class="value mono">{view.backdrop}</span>
       </SettingRow>
       <SettingRow id="about-update" icon="refresh" title="Updates" description={updateText}>
         <Button
