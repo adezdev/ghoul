@@ -2,11 +2,13 @@
   let {
     label,
     tone = "neutral",
+    dot = true,
     title,
     onclick,
   }: {
     label: string;
     tone?: "neutral" | "success" | "caution" | "critical";
+    dot?: boolean;
     title?: string;
     onclick?: () => void;
   } = $props();
@@ -14,12 +16,12 @@
 
 {#if onclick}
   <button type="button" class="item" {title} onclick={onclick}>
-    <span class="dot" data-tone={tone}></span>
+    {#if dot}<span class="dot" data-tone={tone}></span>{/if}
     <span>{label}</span>
   </button>
 {:else}
   <span class="item static" {title}>
-    <span class="dot" data-tone={tone}></span>
+    {#if dot}<span class="dot" data-tone={tone}></span>{/if}
     <span>{label}</span>
   </span>
 {/if}

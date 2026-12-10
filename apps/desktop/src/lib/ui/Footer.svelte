@@ -81,11 +81,13 @@
     <div class="status">
       <StatusItem
         label={`v${view.version}`}
+        dot={false}
         title="About Ghoul"
         onclick={() => app.setPage("about")}
       />
       <StatusItem
         label={view.channel}
+        dot={false}
         title="Client channel"
         onclick={() => app.setPage("client")}
       />
