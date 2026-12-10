@@ -1,9 +1,16 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { svelteTesting } from "@testing-library/svelte/vite";
 import tailwindcss from "@tailwindcss/vite";
+import Icons from "unplugin-icons/vite";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [svelte(), tailwindcss()],
+  plugins: [
+    svelte(),
+    svelteTesting(),
+    tailwindcss(),
+    Icons({ compiler: "svelte", autoInstall: false }),
+  ],
   clearScreen: false,
   server: {
     host: "127.0.0.1",

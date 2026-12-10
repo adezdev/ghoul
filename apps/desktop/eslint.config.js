@@ -19,6 +19,12 @@ export default [
     },
   },
   {
+    files: ["**/*.ts"],
+    languageOptions: {
+      parser: tseslint.parser,
+    },
+  },
+  {
     ignores: ["dist", "node_modules", "src-tauri", "src/lib/bindings"],
   },
 ];

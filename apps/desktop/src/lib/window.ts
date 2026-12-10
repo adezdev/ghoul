@@ -12,3 +12,33 @@ export async function closeWindow(): Promise<void> {
     await getCurrentWindow().close();
   }
 }
+
+export async function isMaximized(): Promise<boolean> {
+  if (!isTauri()) {
+    return false;
+  }
+  return getCurrentWindow().isMaximized();
+}
+
+export async function toggleMaximizeWindow(): Promise<void> {
+  if (!isTauri()) {
+    return;
+  }
+  const window = getCurrentWindow();
+  if (await window.isMaximized()) {
+    await window.unmaximize();
+  } else {
+    await window.maximize();
+  }
+}
+
+export async function onWindowResized(
+  handler: () => void,
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {};
+  }
+  return getCurrentWindow().onResized(() => {
+    handler();
+  });
+}
