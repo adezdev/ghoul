@@ -117,6 +117,13 @@ The palette matches action titles and details, page names and every setting row.
 
 Light, Dark and High contrast are token sets on `data-theme`. System follows `prefers-color-scheme` live, including the splash. High contrast maps to `Canvas`, `CanvasText`, `ButtonFace`, `ButtonText`, `Highlight` and `HighlightText`, disables Mica and honors `forced-colors`. Density is `data-density` on the root. A later user theme can be one JSON file of token overrides; theme import is not built here.
 
+## Screenshots
+
+`docs/screenshots/` holds 1000 by 680 captures of every page in light and
+dark, the empty Home state, High contrast, and the launch splash at 420 by
+244. The captures use the development preview, so they show the opaque
+fallback; Tauri applies Mica to the real window.
+
 ## Voidstrap parity
 
 | Capability | Status |
