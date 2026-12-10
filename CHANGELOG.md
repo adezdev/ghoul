@@ -3,7 +3,30 @@
 All notable changes to this project are documented in this file.
 
 The format follows Keep a Changelog and the project uses Semantic Versioning.
+## [0.1.6] - 2026-12-10
+
+### Added
+
+- add appearance settings
+- allow cancelling an install
+- read the Windows appearance
+- add client state and window controls
+- rebuild the interface as a Fluent shell
+
+
+### Changed
+
+- ignore reference screenshots
+- add design spec
+- document the interface and parity
+
+
 ## [0.1.5] - 2026-12-09
+
+### Changed
+
+- v0.1.5
+
 
 ### Fixed
 
