@@ -4,7 +4,7 @@ The shell is Windows 11: Mica, a title bar, a collapsible navigation rail, a pag
 
 ## Material and color
 
-The window uses Mica through `window-vibrancy`. The webview, body, title bar and rail are transparent. Page surfaces are translucent fills over Mica; dark uses `rgba(32,32,32,.88)` and light uses `rgba(243,243,243,.86)`. Acrylic is tried when Mica fails, and the window uses `surface-solid` when both fail. The applied backdrop is `mica`, `acrylic` or `opaque`; it is logged and shown on the About page. The root attribute is `data-backdrop`. High contrast always uses solid system colors.
+The window uses Mica through `window-vibrancy`. The webview, body, window shell, title bar and rail are transparent. The page area carries the surface: a translucent fill over Mica, `rgba(32,32,32,.88)` in dark and `rgba(243,243,243,.86)` in light. The footer is a translucent strip over Mica. Acrylic is tried when Mica fails, and the window uses `surface-solid` when both fail. The applied backdrop is `mica`, `acrylic` or `opaque`; it is logged and shown on the About page. The root attribute is `data-backdrop`. High contrast always uses solid system colors.
 
 Values below are the implemented tokens in `apps/desktop/src/app.css`; color values come from the WinUI theme resources in `Common_themeresources_any.xaml`.
 
@@ -61,7 +61,7 @@ System stack only: `"Segoe UI Variable Text", "Segoe UI Variable Display", "Sego
 | `title` | 28 / 36 | 600 |
 | `mono` | 12 / 18 | 400 |
 
-Icons are Fluent System Icons at 14 to 16px in controls and 20px in settings rows. The ghost mark is the only other icon.
+Icons are Fluent System Icons at 14 to 16px in controls and 20px in settings rows. Every setting row has a distinct icon that describes its setting. The ghost mark is the only other icon.
 
 ## Shell
 
@@ -128,9 +128,15 @@ Light, Dark and High contrast are token sets on `data-theme`. System follows `pr
 
 `docs/screenshots/` holds 1000 by 680 captures of the real portable window
 at 100% scale on a bright desktop background, in light and dark, plus the
-empty Home state, High contrast and the launch splash at 420 by 244. Mica
-depends on Windows transparency effects; when they are disabled, the captures
-show the solid fallback.
+launch splash at 420 by 244. It covers Home empty, installed and idle,
+updating and running, Client with two versions, High contrast, the splash
+downloading and the splash error. Mica depends on Windows transparency
+effects; when they are disabled, the captures show the solid fallback.
+
+The live client states come from a debug-only fixture (`GHOUL_FIXTURE=1`
+build, `GHOUL_UI_FIXTURE` at launch). `fixture.test.ts` builds the app and
+proves the fixture marker is absent from the release bundle. Screenshot
+footers show the released version.
 
 ## Voidstrap parity
 
