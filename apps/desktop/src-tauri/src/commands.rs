@@ -7,18 +7,20 @@
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
-use ghoul_core::settings::Startup;
+use ghoul_core::settings::{Appearance, Startup};
 use ghoul_core::types::Channel;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
-use crate::launch;
+use crate::client_files::{self, remove_old_versions as remove_old, remove_version as remove_one};
+use crate::launch::{self, Request};
 use crate::presence;
-use crate::state::{AppState, save_settings as write_settings};
-use crate::types::{SettingsInput, SettingsView};
+use crate::state::{AppState, notify, save_settings as write_settings};
+use crate::types::{AppView, InstalledVersion, LogView, SettingsInput};
+use crate::windows;
 
-/// Returns the current settings and environment details.
+/// Returns the current application state.
 #[tauri::command]
-pub(crate) fn settings_view(state: State<'_, AppState>) -> SettingsView {
+pub(crate) fn app_view(state: State<'_, AppState>) -> AppView {
     state.view()
 }
 
@@ -33,7 +35,7 @@ pub(crate) fn save_settings(
     app: AppHandle,
     state: State<'_, AppState>,
     input: SettingsInput,
-) -> Result<SettingsView, String> {
+) -> Result<AppView, String> {
     let channel =
         Channel::new(input.channel.trim()).map_err(|_| "Choose a valid channel.".to_string())?;
     let install_dir = match input.install_dir.as_deref().map(str::trim) {
@@ -55,11 +57,13 @@ pub(crate) fn save_settings(
     let mut settings = state.settings();
     settings.set_channel(channel);
     settings.set_install_dir(install_dir);
-    settings.set_presence(input.presence && available);
+    settings.set_activity(input.activity);
+    settings.set_presence(input.presence && available && input.activity);
     settings.set_startup(Startup::new(
         input.launch_at_login && !portable,
         input.start_in_tray,
     ));
+    settings.set_appearance(Appearance::new(input.theme, input.density));
 
     if let Err(error) = write_settings(&state.paths.settings_file(), &settings) {
         tracing::error!(%error, "could not save settings");
@@ -90,7 +94,13 @@ pub(crate) fn save_settings(
         }
     }
 
-    presence::apply(&app, settings.presence_enabled());
+    presence::apply(
+        &app,
+        settings.presence_enabled(),
+        settings.activity_enabled(),
+    );
+    windows::apply_material(&app);
+    notify(&app);
 
     if let Some(message) = login_error {
         return Err(message.to_string());
@@ -98,10 +108,174 @@ pub(crate) fn save_settings(
     Ok(state.view())
 }
 
+/// Enables or disables the `roblox-player` handler for this executable.
+///
+/// # Errors
+///
+/// Returns a user-facing message in portable mode or when the registry cannot
+/// be changed.
+#[tauri::command]
+pub(crate) fn set_link_registration(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<AppView, String> {
+    if state.mode.is_portable() {
+        return Err("Portable mode leaves system integration unchanged.".to_string());
+    }
+    let exe = std::env::current_exe()
+        .map_err(|_| "The Ghoul executable could not be found.".to_string())?;
+    let result = if enabled {
+        state
+            .registry
+            .register(&exe, env!("CARGO_PKG_VERSION"), state.paths.data())
+    } else {
+        state.registry.unregister(&exe)
+    };
+    if let Err(error) = result {
+        tracing::warn!(%error, enabled, "could not change the protocol registration");
+        return Err("The game link registration could not be changed.".to_string());
+    }
+    notify(&app);
+    Ok(state.view())
+}
+
 /// Starts the install and launch pipeline.
 #[tauri::command]
-pub(crate) fn play(app: AppHandle) {
-    launch::start(app, None);
+pub(crate) fn play(app: AppHandle, repair: Option<bool>, start_client: Option<bool>) {
+    launch::start(
+        app,
+        Request::new(None, repair.unwrap_or(false), start_client.unwrap_or(true)),
+    );
+}
+
+/// Stops the current launch at the next package boundary.
+#[tauri::command]
+pub(crate) fn cancel_launch(app: AppHandle) {
+    launch::cancel(&app);
+}
+
+/// Starts the last launch again.
+#[tauri::command]
+pub(crate) fn retry_launch(app: AppHandle) {
+    launch::retry(app);
+}
+
+/// Starts a Roblox client version check.
+#[tauri::command]
+pub(crate) fn check_updates(app: AppHandle) {
+    crate::client_update::start(&app);
+}
+
+/// Starts a Ghoul update check.
+#[tauri::command]
+pub(crate) fn check_app_update(app: AppHandle) {
+    crate::updates::check_now(&app);
+}
+
+/// Lists installed client versions.
+///
+/// # Errors
+///
+/// Returns a message when the version scan task cannot run.
+#[tauri::command]
+pub(crate) async fn installed_versions(
+    state: State<'_, AppState>,
+) -> Result<Vec<InstalledVersion>, String> {
+    let root = state.install_root();
+    tauri::async_runtime::spawn_blocking(move || client_files::scan_versions(&root))
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "version scan task failed");
+            "The installed versions could not be read.".to_string()
+        })
+}
+
+/// Removes one installed client version.
+///
+/// # Errors
+///
+/// Returns a user-facing message when the version cannot be removed.
+#[tauri::command]
+pub(crate) async fn remove_version(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    hash: String,
+) -> Result<(), String> {
+    let root = state.install_root();
+    let result = tauri::async_runtime::spawn_blocking(move || remove_one(&root, &hash)).await;
+    match result {
+        Ok(Ok(())) => {
+            notify(&app);
+            Ok(())
+        }
+        Ok(Err(message)) => Err(message),
+        Err(error) => {
+            tracing::warn!(%error, "version removal task failed");
+            Err("The version could not be removed.".to_string())
+        }
+    }
+}
+
+/// Removes every installed client version except the newest.
+///
+/// # Errors
+///
+/// Returns a user-facing message when a version cannot be removed.
+#[tauri::command]
+pub(crate) async fn remove_old_versions(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<usize, String> {
+    let root = state.install_root();
+    let result = tauri::async_runtime::spawn_blocking(move || remove_old(&root)).await;
+    match result {
+        Ok(Ok(removed)) => {
+            notify(&app);
+            Ok(removed)
+        }
+        Ok(Err(message)) => Err(message),
+        Err(error) => {
+            tracing::warn!(%error, "old version removal task failed");
+            Err("The old versions could not be removed.".to_string())
+        }
+    }
+}
+
+/// Returns the end of the current application log.
+///
+/// # Errors
+///
+/// Returns a message when the log read task cannot run.
+#[tauri::command]
+pub(crate) async fn read_log(state: State<'_, AppState>) -> Result<LogView, String> {
+    let directory = state.paths.logs_dir();
+    tauri::async_runtime::spawn_blocking(move || client_files::read_current_log(&directory))
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "log read task failed");
+            "The log could not be read.".to_string()
+        })
+}
+
+/// Shows the main window on the logs page.
+#[tauri::command]
+pub(crate) fn open_logs(app: AppHandle) {
+    if let Err(error) = windows::show_main(&app) {
+        tracing::warn!(%error, "could not open the main window");
+        return;
+    }
+    windows::destroy_splash(&app);
+    if let Err(error) = app.emit("navigate", "logs") {
+        tracing::debug!(%error, "could not send the navigation");
+    }
+}
+
+/// Reapplies the system theme to both windows.
+#[tauri::command]
+pub(crate) fn refresh_material(app: AppHandle) {
+    windows::apply_material(&app);
+    notify(&app);
 }
 
 /// Confirms that the launch window has registered its event listeners.

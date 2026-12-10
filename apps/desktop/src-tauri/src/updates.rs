@@ -1,4 +1,4 @@
-//! Self-update staging.
+//! Ghoul self-update staging and status.
 //!
 //! A check runs after a normal start. It never runs for a game launch and its
 //! network timeout is short. A downloaded update is verified by the updater
@@ -9,13 +9,16 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
-use crate::state::AppState;
+use crate::client_files;
+use crate::state::{AppState, notify};
+use crate::types::{UpdateStatus, UpdateView};
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
@@ -25,14 +28,40 @@ struct Pending {
     version: String,
 }
 
-/// Starts a background update check.
+/// Starts a background update check after a normal start.
 pub(crate) fn start(app: &AppHandle, game_launch: bool) {
     if game_launch {
         return;
     }
+    begin(app);
+}
+
+/// Starts a user-requested update check.
+pub(crate) fn check_now(app: &AppHandle) {
+    begin(app);
+}
+
+fn begin(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.app_check_running.swap(true, Ordering::SeqCst) {
+        tracing::debug!("an application update check is already running");
+        return;
+    }
+    let previous = state.app_update();
+    state.set_app_update(UpdateView {
+        status: UpdateStatus::Checking,
+        version: previous.version,
+        checked_at: previous.checked_at,
+        error: None,
+    });
+    notify(app);
+
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         run(&app).await;
+        app.state::<AppState>()
+            .app_check_running
+            .store(false, Ordering::SeqCst);
     });
 }
 
@@ -41,33 +70,63 @@ async fn run(app: &AppHandle) {
         Ok(updater) => updater,
         Err(error) => {
             tracing::warn!(%error, "updater is not available");
+            fail(app, "The update check is not available in this build.");
             return;
         }
     };
+    let checked_at = client_files::now_millis();
     let announced = match tokio::time::timeout(CHECK_TIMEOUT, updater.check()).await {
         Ok(Ok(Some(update))) => update,
         Ok(Ok(None)) => {
-            let paths = app.state::<AppState>().paths.clone();
+            let state = app.state::<AppState>();
+            let paths = state.paths.clone();
             let directory = updates_dir(&paths);
             clear_pending(&directory, &directory.join("pending.json"));
+            state.set_app_update(UpdateView {
+                status: UpdateStatus::Current,
+                version: None,
+                checked_at: Some(checked_at),
+                error: None,
+            });
+            notify(app);
             return;
         }
         Ok(Err(error)) => {
             tracing::debug!(%error, "update check failed");
+            fail(app, "The update check could not reach GitHub.");
             return;
         }
         Err(_) => {
             tracing::debug!("update check timed out");
+            fail(app, "The update check timed out.");
             return;
         }
     };
 
     if announced.version.contains(['/', '\\']) {
         tracing::warn!(version = %announced.version, "update version is not a valid file name");
+        fail(app, "The update version is not valid.");
         return;
     }
 
-    let paths = app.state::<AppState>().paths.clone();
+    let state = app.state::<AppState>();
+    state.set_app_update(UpdateView {
+        status: UpdateStatus::Available,
+        version: Some(announced.version.clone()),
+        checked_at: Some(checked_at),
+        error: None,
+    });
+    notify(app);
+    stage_or_install(app, announced, checked_at).await;
+}
+
+async fn stage_or_install(
+    app: &AppHandle,
+    announced: tauri_plugin_updater::Update,
+    checked_at: u64,
+) {
+    let state = app.state::<AppState>();
+    let paths = state.paths.clone();
     let directory = updates_dir(&paths);
     let pending_file = directory.join("pending.json");
     let bytes_file = directory.join(format!("{}.bin", announced.version));
@@ -79,27 +138,38 @@ async fn run(app: &AppHandle) {
             Ok(bytes) => bytes,
             Err(error) => {
                 tracing::warn!(%error, "staged update could not be read");
+                fail(app, "The downloaded update could not be read.");
                 return;
             }
         };
         tracing::info!(version = %announced.version, "installing the staged update");
         if let Err(error) = announced.install(&bytes) {
             tracing::warn!(%error, "staged update could not be installed");
+            fail(app, "The update could not be installed.");
         }
         return;
     }
 
     tracing::info!(version = %announced.version, "downloading an update for the next start");
+    state.set_app_update(UpdateView {
+        status: UpdateStatus::Downloading,
+        version: Some(announced.version.clone()),
+        checked_at: Some(checked_at),
+        error: None,
+    });
+    notify(app);
     let downloaded =
         tokio::time::timeout(DOWNLOAD_TIMEOUT, announced.download(|_, _| {}, || {})).await;
     let bytes = match downloaded {
         Ok(Ok(bytes)) => bytes,
         Ok(Err(error)) => {
             tracing::warn!(%error, "update download failed");
+            fail(app, "The update could not be downloaded.");
             return;
         }
         Err(_) => {
             tracing::warn!("update download timed out");
+            fail(app, "The update download timed out.");
             return;
         }
     };
@@ -111,9 +181,29 @@ async fn run(app: &AppHandle) {
         &bytes,
     ) {
         tracing::warn!(%error, "update could not be staged");
+        fail(app, "The update could not be stored.");
         return;
     }
     tracing::info!(version = %announced.version, "update staged for the next start");
+    state.set_app_update(UpdateView {
+        status: UpdateStatus::Ready,
+        version: Some(announced.version),
+        checked_at: Some(checked_at),
+        error: None,
+    });
+    notify(app);
+}
+
+fn fail(app: &AppHandle, message: &str) {
+    let state = app.state::<AppState>();
+    let previous = state.app_update();
+    state.set_app_update(UpdateView {
+        status: UpdateStatus::Failed,
+        version: previous.version,
+        checked_at: Some(client_files::now_millis()),
+        error: Some(message.to_string()),
+    });
+    notify(app);
 }
 
 fn updates_dir(paths: &crate::state::Paths) -> PathBuf {

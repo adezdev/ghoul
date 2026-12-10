@@ -1,8 +1,13 @@
 //! Main window, launch window and tray icon.
 
+use std::sync::atomic::Ordering;
+
+use ghoul_core::settings::ThemePreference;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+use crate::state::AppState;
 
 /// Opens the home window, creating it when the webview was destroyed.
 pub(crate) fn show_main(app: &AppHandle) -> tauri::Result<()> {
@@ -14,15 +19,15 @@ pub(crate) fn show_main(app: &AppHandle) -> tauri::Result<()> {
     }
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Ghoul")
-        .inner_size(900.0, 620.0)
-        .min_inner_size(720.0, 520.0)
+        .inner_size(1000.0, 680.0)
+        .min_inner_size(860.0, 560.0)
         .devtools(cfg!(debug_assertions))
         .decorations(false)
         .transparent(true)
         .visible(false)
         .center()
         .build()?;
-    theme(&window);
+    apply_material(app);
     window.show()?;
     window.set_focus()?;
     Ok(())
@@ -39,7 +44,7 @@ pub(crate) fn show_splash(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         WebviewUrl::App("index.html?view=splash".into()),
     )
     .title("Ghoul")
-    .inner_size(420.0, 248.0)
+    .inner_size(420.0, 244.0)
     .devtools(cfg!(debug_assertions))
     .resizable(false)
     .maximizable(false)
@@ -52,7 +57,7 @@ pub(crate) fn show_splash(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     .visible(false)
     .center()
     .build()?;
-    theme(&window);
+    apply_material(app);
     window.show()?;
     window.set_focus()?;
     Ok(window)
@@ -105,12 +110,38 @@ pub(crate) fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn theme(window: &WebviewWindow) {
-    #[cfg(windows)]
-    if let Err(error) = window_vibrancy::apply_mica(window, Some(true)) {
-        tracing::debug!(%error, "Mica is not available");
-        if let Err(error) = window_vibrancy::apply_acrylic(window, Some((18, 20, 28, 180))) {
-            tracing::debug!(%error, "Acrylic is not available");
+/// Applies Mica or a solid fallback to every open window.
+pub(crate) fn apply_material(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let preference = state.settings().appearance().theme();
+    let dark = match preference {
+        ThemePreference::System => !ghoul_platform::appearance::apps_use_light_theme(),
+        ThemePreference::Light => false,
+        ThemePreference::Dark | ThemePreference::HighContrast => true,
+    };
+    let mut active = false;
+    if preference != ThemePreference::HighContrast {
+        for label in ["main", "splash"] {
+            if let Some(window) = app.get_webview_window(label) {
+                active |= apply_mica(&window, dark);
+            }
         }
     }
+    state.mica.store(active, Ordering::SeqCst);
+}
+
+#[cfg(windows)]
+fn apply_mica(window: &WebviewWindow, dark: bool) -> bool {
+    match window_vibrancy::apply_mica(window, Some(dark)) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::debug!(%error, "Mica is not available");
+            false
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn apply_mica(_window: &WebviewWindow, _dark: bool) -> bool {
+    false
 }

@@ -1,6 +1,8 @@
 //! Desktop shell for Ghoul.
 #![forbid(unsafe_code)]
 
+mod client_files;
+mod client_update;
 mod commands;
 mod launch;
 mod mode;
@@ -201,11 +203,14 @@ fn run_gui(initial: Option<String>, paths: Paths, mode: Mode, name: &str) -> Res
     let _guard = guard;
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let settings = load_settings(&paths.settings_file());
             let start_in_tray = settings.startup().start_in_tray();
             let presence_enabled = settings.presence_enabled();
+            let activity_enabled = settings.activity_enabled();
             let registry = registration::for_mode(&mode);
             if let Ok(exe) = std::env::current_exe()
                 && let Err(error) = registration::apply_login(
@@ -218,29 +223,43 @@ fn run_gui(initial: Option<String>, paths: Paths, mode: Mode, name: &str) -> Res
                 tracing::warn!(%error, "could not update the sign-in entry");
             }
             app.manage(AppState::new(paths, settings, mode, registry));
-            presence::apply(app.handle(), presence_enabled);
+            presence::apply(app.handle(), presence_enabled, activity_enabled);
             windows::install_tray(app.handle())?;
 
             let handle = app.handle().clone();
             let game_launch = initial.is_some();
             if let Some(uri) = initial {
-                launch::start(handle.clone(), Some(uri));
+                launch::start(handle.clone(), launch::Request::new(Some(uri), false, true));
             } else if !start_in_tray {
                 windows::show_main(&handle)?;
             }
             updates::start(app.handle(), game_launch);
+            if !game_launch {
+                client_update::start(app.handle());
+            }
 
             std::thread::spawn(move || {
                 for uri in receiver {
-                    launch::start(handle.clone(), Some(uri));
+                    launch::start(handle.clone(), launch::Request::new(Some(uri), false, true));
                 }
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::settings_view,
+            commands::app_view,
             commands::save_settings,
+            commands::set_link_registration,
             commands::play,
+            commands::cancel_launch,
+            commands::retry_launch,
+            commands::check_updates,
+            commands::check_app_update,
+            commands::installed_versions,
+            commands::remove_version,
+            commands::remove_old_versions,
+            commands::read_log,
+            commands::open_logs,
+            commands::refresh_material,
             commands::splash_ready,
             commands::quit
         ])

@@ -18,12 +18,17 @@ pub(crate) fn available() -> bool {
     })
 }
 
-/// Starts or stops presence to match the setting.
-pub(crate) fn apply(app: &AppHandle, enabled: bool) {
-    if enabled && available() {
-        enable(app);
+/// Starts or stops presence and activity tracking to match the settings.
+pub(crate) fn apply(app: &AppHandle, presence_enabled: bool, activity_enabled: bool) {
+    if presence_enabled && available() {
+        enable_presence(app);
     } else {
-        disable(app);
+        disable_presence(app);
+    }
+    if presence_enabled || activity_enabled {
+        start_tail(app);
+    } else {
+        stop_tail(app);
     }
 }
 
@@ -40,7 +45,7 @@ pub(crate) fn set_idle(app: &AppHandle) {
     }
 }
 
-fn enable(app: &AppHandle) {
+fn enable_presence(app: &AppHandle) {
     let state = app.state::<AppState>();
     let running = match state.presence.lock() {
         Ok(slot) => slot.is_some(),
@@ -50,7 +55,6 @@ fn enable(app: &AppHandle) {
         }
     };
     if running {
-        start_tail(app);
         return;
     }
 
@@ -67,12 +71,8 @@ fn enable(app: &AppHandle) {
     };
     match state.presence.lock() {
         Ok(mut slot) => *slot = Some(presence),
-        Err(error) => {
-            tracing::warn!(%error, "presence lock is poisoned");
-            return;
-        }
+        Err(error) => tracing::warn!(%error, "presence lock is poisoned"),
     }
-    start_tail(app);
 }
 
 fn start_tail(app: &AppHandle) {
@@ -94,12 +94,16 @@ fn start_tail(app: &AppHandle) {
     };
     let handle = app.clone();
     let callback = move |event: ActivityEvent| {
-        let activity = match event {
-            ActivityEvent::Joined { .. } => PresenceActivity::InGame,
-            ActivityEvent::Left => PresenceActivity::Idle,
+        let (activity, place) = match event {
+            ActivityEvent::Joined { place_id, .. } => {
+                (PresenceActivity::InGame, Some(place_id.get()))
+            }
+            ActivityEvent::Left => (PresenceActivity::Idle, None),
             _ => return,
         };
         let state = handle.state::<AppState>();
+        state.session_place(place);
+        crate::state::notify(&handle);
         match state.presence.lock() {
             Ok(slot) => {
                 if let Some(presence) = slot.as_ref() {
@@ -118,7 +122,7 @@ fn start_tail(app: &AppHandle) {
     }
 }
 
-fn disable(app: &AppHandle) {
+fn stop_tail(app: &AppHandle) {
     let state = app.state::<AppState>();
     let tail = match state.tail.lock() {
         Ok(mut slot) => slot.take(),
@@ -130,6 +134,11 @@ fn disable(app: &AppHandle) {
     if let Some(tail) = tail {
         tail.stop();
     }
+    state.session_place(None);
+}
+
+fn disable_presence(app: &AppHandle) {
+    let state = app.state::<AppState>();
     let presence = match state.presence.lock() {
         Ok(mut slot) => slot.take(),
         Err(error) => {

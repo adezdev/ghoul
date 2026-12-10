@@ -5,17 +5,19 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use directories::BaseDirs;
 use ghoul_activity::TailHandle;
 use ghoul_core::settings::{Settings, SettingsError};
 use ghoul_presence::Presence;
+use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
 
+use crate::client_files;
 use crate::mode::Mode;
 use crate::registration::Registry;
-use crate::types::SettingsView;
+use crate::types::{AppView, ClientView, SessionView, UpdateStatus, UpdateView};
 
 /// An error from resolving, reading or writing application state.
 #[derive(Debug, thiserror::Error)]
@@ -87,6 +89,26 @@ fn create_dir(path: &Path) -> Result<(), StateError> {
     })
 }
 
+/// A launch that can be retried from the launch window.
+#[derive(Clone, Debug)]
+pub(crate) struct LaunchRequest {
+    /// The launch link, when the launch came from a game.
+    pub(crate) uri: Option<String>,
+    /// Whether the current version is removed before the install.
+    pub(crate) repair: bool,
+    /// Whether the client starts after the install.
+    pub(crate) start: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Session {
+    running: bool,
+    started_at: Option<u64>,
+    in_game: bool,
+    place_id: Option<u64>,
+    managed: bool,
+}
+
 /// State shared by commands, the launch pipeline and presence.
 pub(crate) struct AppState {
     pub(crate) paths: Paths,
@@ -98,6 +120,14 @@ pub(crate) struct AppState {
     pub(crate) launching: AtomicBool,
     pub(crate) presence: Mutex<Option<Presence>>,
     pub(crate) tail: Mutex<Option<TailHandle>>,
+    pub(crate) last_launch: Mutex<Option<LaunchRequest>>,
+    pub(crate) cancel: Mutex<Option<Arc<AtomicBool>>>,
+    pub(crate) mica: AtomicBool,
+    pub(crate) app_check_running: AtomicBool,
+    pub(crate) client_check_running: AtomicBool,
+    session: Mutex<Session>,
+    client_update: Mutex<UpdateView>,
+    app_update: Mutex<UpdateView>,
 }
 
 impl AppState {
@@ -118,6 +148,20 @@ impl AppState {
             launching: AtomicBool::new(false),
             presence: Mutex::new(None),
             tail: Mutex::new(None),
+            last_launch: Mutex::new(None),
+            cancel: Mutex::new(None),
+            mica: AtomicBool::new(true),
+            app_check_running: AtomicBool::new(false),
+            client_check_running: AtomicBool::new(false),
+            session: Mutex::new(Session::default()),
+            client_update: Mutex::new(UpdateView {
+                status: UpdateStatus::Idle,
+                ..UpdateView::default()
+            }),
+            app_update: Mutex::new(UpdateView {
+                status: UpdateStatus::Idle,
+                ..UpdateView::default()
+            }),
         }
     }
 
@@ -140,8 +184,121 @@ impl AppState {
         }
     }
 
-    /// Builds the settings view.
-    pub(crate) fn view(&self) -> SettingsView {
+    /// Returns the effective install directory.
+    pub(crate) fn install_root(&self) -> PathBuf {
+        self.settings()
+            .install_dir()
+            .map_or_else(|| self.paths.data().to_path_buf(), Path::to_path_buf)
+    }
+
+    /// Returns the current session.
+    pub(crate) fn session_view(&self) -> SessionView {
+        let session = self.session.lock().map_or_else(
+            |error| {
+                tracing::warn!(%error, "session lock is poisoned");
+                Session::default()
+            },
+            |session| *session,
+        );
+        SessionView {
+            running: session.running,
+            started_at: session.started_at,
+            in_game: session.in_game,
+            place_id: session.place_id,
+        }
+    }
+
+    /// Marks the start of a client launched by Ghoul.
+    pub(crate) fn session_started(&self) {
+        let now = client_files::now_millis();
+        match self.session.lock() {
+            Ok(mut session) => {
+                *session = Session {
+                    running: true,
+                    started_at: Some(now),
+                    in_game: false,
+                    place_id: None,
+                    managed: true,
+                };
+            }
+            Err(error) => tracing::warn!(%error, "session lock is poisoned"),
+        }
+    }
+
+    /// Marks the end of the client process.
+    pub(crate) fn session_ended(&self) {
+        match self.session.lock() {
+            Ok(mut session) => *session = Session::default(),
+            Err(error) => tracing::warn!(%error, "session lock is poisoned"),
+        }
+    }
+
+    /// Applies a place change from the client log.
+    pub(crate) fn session_place(&self, place: Option<u64>) {
+        let now = client_files::now_millis();
+        match self.session.lock() {
+            Ok(mut session) => {
+                if let Some(place) = place {
+                    if !session.running {
+                        session.running = true;
+                        session.started_at = Some(now);
+                        session.managed = false;
+                    }
+                    session.in_game = true;
+                    session.place_id = Some(place);
+                } else {
+                    session.in_game = false;
+                    session.place_id = None;
+                    if !session.managed {
+                        session.running = false;
+                        session.started_at = None;
+                    }
+                }
+            }
+            Err(error) => tracing::warn!(%error, "session lock is poisoned"),
+        }
+    }
+
+    /// Replaces the client update state.
+    pub(crate) fn set_client_update(&self, update: UpdateView) {
+        match self.client_update.lock() {
+            Ok(mut current) => *current = update,
+            Err(error) => tracing::warn!(%error, "client update lock is poisoned"),
+        }
+    }
+
+    /// Returns the client update state.
+    pub(crate) fn client_update(&self) -> UpdateView {
+        self.client_update.lock().map_or_else(
+            |error| {
+                tracing::warn!(%error, "client update lock is poisoned");
+                UpdateView::default()
+            },
+            |update| update.clone(),
+        )
+    }
+
+    /// Replaces the application update state.
+    pub(crate) fn set_app_update(&self, update: UpdateView) {
+        match self.app_update.lock() {
+            Ok(mut current) => *current = update,
+            Err(error) => tracing::warn!(%error, "app update lock is poisoned"),
+        }
+    }
+
+    /// Returns the application update state.
+    pub(crate) fn app_update(&self) -> UpdateView {
+        self.app_update.lock().map_or_else(
+            |error| {
+                tracing::warn!(%error, "app update lock is poisoned");
+                UpdateView::default()
+            },
+            |update| update.clone(),
+        )
+    }
+
+    /// Builds the main window state.
+    pub(crate) fn view(&self) -> AppView {
         let settings = self.settings();
         let install_dir = settings
             .install_dir()
@@ -155,20 +312,43 @@ impl AppState {
                 }
             });
         let presence_available = crate::presence::available();
-        SettingsView {
+        let appearance = settings.appearance();
+        let current = client_files::current_install(&self.install_root());
+        AppView {
             version: env!("CARGO_PKG_VERSION").to_string(),
             portable_dir: self.mode.root().map(|root| root.display().to_string()),
+            portable: self.mode.is_portable(),
             channel: settings.channel().as_str().to_string(),
             install_dir: install_dir.display().to_string(),
             default_install_dir: self.paths.data().display().to_string(),
             install_dir_is_custom: settings.install_dir().is_some(),
             presence: settings.presence_enabled() && presence_available,
             presence_available,
+            activity: settings.activity_enabled(),
             launch_at_login: settings.startup().launch_at_login() && !self.mode.is_portable(),
             start_in_tray: settings.startup().start_in_tray(),
             protocol_registered: registered,
             logs_dir: self.paths.logs_dir().display().to_string(),
+            theme: appearance.theme(),
+            density: appearance.density(),
+            accent: ghoul_platform::appearance::accent_color()
+                .unwrap_or_else(|| "#63C7E8".to_string()),
+            mica: self.mica.load(Ordering::SeqCst),
+            client: ClientView {
+                installed_version: current.as_ref().map(|entry| entry.version.clone()),
+                installed_hash: current.map(|entry| entry.hash),
+            },
+            session: self.session_view(),
+            update: self.client_update(),
+            app_update: self.app_update(),
         }
+    }
+}
+
+/// Tells every open window that the application state changed.
+pub(crate) fn notify(app: &AppHandle) {
+    if let Err(error) = app.emit("app:changed", ()) {
+        tracing::debug!(%error, "could not send a state change");
     }
 }
 
@@ -223,7 +403,7 @@ pub(crate) fn save_settings(path: &Path, settings: &Settings) -> Result<(), Stat
 mod tests {
     use std::path::PathBuf;
 
-    use ghoul_core::settings::Settings;
+    use ghoul_core::settings::{Appearance, Density, Settings, ThemePreference};
     use ghoul_core::types::Channel;
 
     use super::{Paths, load_settings, save_settings};
@@ -281,6 +461,7 @@ mod tests {
         settings.set_channel(Channel::new("zcanary").expect("channel"));
         settings.set_install_dir(Some(PathBuf::from("D:/Ghoul")));
         settings.set_presence(true);
+        settings.set_appearance(Appearance::new(ThemePreference::Dark, Density::Comfortable));
         save_settings(&path, &settings).expect("first save");
 
         let loaded = load_settings(&path);
