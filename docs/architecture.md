@@ -58,9 +58,30 @@ the pipe and the mutex handle.
 
 The `roblox-player` protocol lives under `HKCU\Software\Classes` and the
 uninstall entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ghoul`.
-No administrator rights are used. Uninstall removes a key only when its command
-points at the Ghoul executable, so a registration owned by another program or
-by the official bootstrapper stays in place.
+No administrator rights are used.
+
+`--install` saves the current `roblox-player` and `roblox` keys before it
+changes anything. The saved state is a whole key tree: every value with its
+registry type and raw bytes, and every subkey. A key that does not exist is
+saved as missing. The file is `handler-backup.txt` in the Ghoul data directory,
+and it is written only when it is absent, so a repeated install keeps the
+values from before the first install.
+
+`--uninstall` reads that file and compares every key with the tree Ghoul wrote
+at install time. When the key still matches, the saved tree is written back
+exactly and a key that was missing before is deleted. When another program has
+changed the handler since the install, Ghoul leaves the key alone and logs the
+reason. The uninstall entry is removed only when its command points at this
+executable. The saved file is removed after a restore.
+
+The Game links setting on the Startup page calls the same code without the
+uninstall entry. Turning it on saves the state and registers the handler,
+turning it off restores the saved state.
+
+Tests drive an in-memory registry backend through the `RegistryStore` trait.
+They cover a fresh machine, an existing handler, a missing key, a handler that
+another program took over between install and uninstall, a repeated install,
+and the Game links toggle. No test writes the real registry.
 
 ## Discord presence
 

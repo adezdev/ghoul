@@ -138,7 +138,7 @@ pub fn start() -> Result<()> {
         return if install {
             install_mode(&paths)
         } else {
-            uninstall_mode()
+            uninstall_mode(&paths)
         };
     }
 
@@ -169,16 +169,16 @@ fn initial_uri(arguments: &[OsString]) -> Option<String> {
 fn install_mode(paths: &Paths) -> Result<()> {
     let exe = std::env::current_exe().context("could not find the Ghoul executable")?;
     SystemRegistry
-        .register(&exe, env!("CARGO_PKG_VERSION"), paths.data())
+        .register(&exe, env!("CARGO_PKG_VERSION"), paths.data(), paths.data())
         .context("could not register the protocol and uninstall entries")?;
     tracing::info!("registered the protocol handler and uninstall entry");
     Ok(())
 }
 
-fn uninstall_mode() -> Result<()> {
+fn uninstall_mode(paths: &Paths) -> Result<()> {
     let exe = std::env::current_exe().context("could not find the Ghoul executable")?;
     SystemRegistry
-        .unregister(&exe)
+        .unregister(&exe, paths.data())
         .context("could not remove the registered entries")?;
     tracing::info!("removed the registered entries");
     Ok(())

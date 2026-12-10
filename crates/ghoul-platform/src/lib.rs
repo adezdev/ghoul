@@ -14,7 +14,9 @@ pub mod integration;
 pub mod launch;
 
 pub use instance::{InstanceGuard, default_instance_name, forward, instance_name};
-pub use integration::{install, is_registered, set_launch_at_login, uninstall};
+pub use integration::{
+    install, is_registered, register_links, set_launch_at_login, uninstall, unregister_links,
+};
 pub use launch::launch_client;
 
 /// Shows a modal error dialog titled `title`.
@@ -73,6 +75,21 @@ pub enum PlatformError {
         /// The registry error.
         #[source]
         source: std::io::Error,
+    },
+    /// The saved registry state could not be read or written.
+    #[error("the saved registry state at `{path}` could not be used: {source}")]
+    Snapshot {
+        /// The file involved.
+        path: PathBuf,
+        /// The file system error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The saved registry state does not have the expected format.
+    #[error("the saved registry state at `{path}` is malformed")]
+    MalformedSnapshot {
+        /// The file involved.
+        path: PathBuf,
     },
     /// A process could not be started.
     #[error("`{path}` could not be started: {source}")]

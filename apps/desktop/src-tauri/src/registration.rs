@@ -12,9 +12,23 @@ use crate::mode::Mode;
 
 /// The system integration calls the desktop application can make.
 pub(crate) trait Registry: Send + Sync {
-    fn register(&self, exe: &Path, version: &str, install_dir: &Path) -> Result<(), PlatformError>;
-    fn unregister(&self, exe: &Path) -> Result<(), PlatformError>;
+    /// Registers the protocol handler and the uninstall entry.
+    fn register(
+        &self,
+        exe: &Path,
+        version: &str,
+        install_dir: &Path,
+        data_dir: &Path,
+    ) -> Result<(), PlatformError>;
+    /// Restores the saved handler state and removes the uninstall entry.
+    fn unregister(&self, exe: &Path, data_dir: &Path) -> Result<(), PlatformError>;
+    /// Registers the protocol handler for the Game links setting.
+    fn register_links(&self, exe: &Path, data_dir: &Path) -> Result<(), PlatformError>;
+    /// Restores the protocol handler for the Game links setting.
+    fn unregister_links(&self, exe: &Path, data_dir: &Path) -> Result<(), PlatformError>;
+    /// Returns whether the handler points at this executable.
     fn registered(&self, exe: &Path) -> Result<bool, PlatformError>;
+    /// Enables or disables the sign-in entry.
     fn set_login(&self, exe: &Path, enabled: bool) -> Result<(), PlatformError>;
 }
 
@@ -22,12 +36,26 @@ pub(crate) trait Registry: Send + Sync {
 pub(crate) struct SystemRegistry;
 
 impl Registry for SystemRegistry {
-    fn register(&self, exe: &Path, version: &str, install_dir: &Path) -> Result<(), PlatformError> {
-        ghoul_platform::install(exe, version, install_dir)
+    fn register(
+        &self,
+        exe: &Path,
+        version: &str,
+        install_dir: &Path,
+        data_dir: &Path,
+    ) -> Result<(), PlatformError> {
+        ghoul_platform::install(exe, version, install_dir, data_dir)
     }
 
-    fn unregister(&self, exe: &Path) -> Result<(), PlatformError> {
-        ghoul_platform::uninstall(exe)
+    fn unregister(&self, exe: &Path, data_dir: &Path) -> Result<(), PlatformError> {
+        ghoul_platform::uninstall(exe, data_dir)
+    }
+
+    fn register_links(&self, exe: &Path, data_dir: &Path) -> Result<(), PlatformError> {
+        ghoul_platform::register_links(exe, data_dir)
+    }
+
+    fn unregister_links(&self, exe: &Path, data_dir: &Path) -> Result<(), PlatformError> {
+        ghoul_platform::unregister_links(exe, data_dir)
     }
 
     fn registered(&self, exe: &Path) -> Result<bool, PlatformError> {
@@ -48,11 +76,20 @@ impl Registry for DisabledRegistry {
         _exe: &Path,
         _version: &str,
         _install_dir: &Path,
+        _data_dir: &Path,
     ) -> Result<(), PlatformError> {
         Ok(())
     }
 
-    fn unregister(&self, _exe: &Path) -> Result<(), PlatformError> {
+    fn unregister(&self, _exe: &Path, _data_dir: &Path) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn register_links(&self, _exe: &Path, _data_dir: &Path) -> Result<(), PlatformError> {
+        Ok(())
+    }
+
+    fn unregister_links(&self, _exe: &Path, _data_dir: &Path) -> Result<(), PlatformError> {
         Ok(())
     }
 
@@ -108,12 +145,23 @@ mod tests {
             _exe: &Path,
             _version: &str,
             _install_dir: &Path,
+            _data_dir: &Path,
         ) -> Result<(), PlatformError> {
             self.writes.fetch_add(1, Ordering::SeqCst);
             Ok(())
         }
 
-        fn unregister(&self, _exe: &Path) -> Result<(), PlatformError> {
+        fn unregister(&self, _exe: &Path, _data_dir: &Path) -> Result<(), PlatformError> {
+            self.writes.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn register_links(&self, _exe: &Path, _data_dir: &Path) -> Result<(), PlatformError> {
+            self.writes.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn unregister_links(&self, _exe: &Path, _data_dir: &Path) -> Result<(), PlatformError> {
             self.writes.fetch_add(1, Ordering::SeqCst);
             Ok(())
         }
@@ -165,7 +213,11 @@ mod tests {
                 Path::new("D:/Ghoul/Ghoul.exe"),
                 "0.1.4",
                 Path::new("D:/Ghoul"),
+                Path::new("D:/Ghoul"),
             )
             .expect("disabled register");
+        registry
+            .register_links(Path::new("D:/Ghoul/Ghoul.exe"), Path::new("D:/Ghoul"))
+            .expect("disabled link registration");
     }
 }

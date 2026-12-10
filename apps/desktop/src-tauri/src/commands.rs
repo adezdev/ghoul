@@ -133,6 +133,9 @@ pub(crate) async fn save_settings(
 
 /// Enables or disables the `roblox-player` handler for this executable.
 ///
+/// The previous protocol keys are saved on the first change and restored when
+/// the setting is turned off, so this works without a full install.
+///
 /// # Errors
 ///
 /// Returns a user-facing message in portable mode or when the registry cannot
@@ -149,12 +152,11 @@ pub(crate) async fn set_link_registration(
     }
     let exe = std::env::current_exe()
         .map_err(|_| "The Ghoul executable could not be found.".to_string())?;
+    let data_dir = state.paths.data().to_path_buf();
     let result = if enabled {
-        state
-            .registry
-            .register(&exe, env!("CARGO_PKG_VERSION"), state.paths.data())
+        state.registry.register_links(&exe, &data_dir)
     } else {
-        state.registry.unregister(&exe)
+        state.registry.unregister_links(&exe, &data_dir)
     };
     if let Err(error) = result {
         tracing::warn!(%error, enabled, "could not change the protocol registration");
