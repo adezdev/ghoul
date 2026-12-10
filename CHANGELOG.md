@@ -3,6 +3,23 @@
 All notable changes to this project are documented in this file.
 
 The format follows Keep a Changelog and the project uses Semantic Versioning.
+## [0.1.9] - 2026-12-10
+
+### Changed
+
+- cover the switch knob's on-accent token
+- add a dev fixture that release builds omit
+
+
+### Fixed
+
+- give every setting row a meaningful icon
+- show footer dots only for live states
+- fill the splash lower half with download detail
+- quiet dependency log noise in both profiles
+- render Mica with translucent surfaces
+
+
 ## [0.1.8] - 2026-12-10
 
 ### Added
@@ -15,6 +32,7 @@ The format follows Keep a Changelog and the project uses Semantic Versioning.
 
 - cover stalled downloads and partial cleanup
 - cover stalled installs and rejected commands
+- v0.1.8
 
 
 ### Fixed
