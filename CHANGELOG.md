@@ -9,6 +9,8 @@ The format follows Keep a Changelog and the project uses Semantic Versioning.
 
 - cover the switch knob's on-accent token
 - add a dev fixture that release builds omit
+- extend the debug fixture to every screenshot state
+- refresh every screenshot for v0.1.9
 
 
 ### Fixed
@@ -18,6 +20,7 @@ The format follows Keep a Changelog and the project uses Semantic Versioning.
 - fill the splash lower half with download detail
 - quiet dependency log noise in both profiles
 - render Mica with translucent surfaces
+- let Mica show through the window shell
 
 
 ## [0.1.8] - 2026-12-10
