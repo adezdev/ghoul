@@ -1,72 +1,54 @@
 # Ghoul interface
 
-The shell is Windows 11: Mica, a title bar, a collapsible navigation rail, a
-page area and a footer. Density, keyboard behavior and restraint come from
-VS Code and Zed. Fluent geometry wins where they conflict. Ghoul's identity is
-one accent color, the ghost mark and the launch splash.
+The shell is Windows 11: Mica, a title bar, a collapsible navigation rail, a page area and a footer. Density, keyboard behavior and restraint come from VS Code and Zed. Fluent geometry wins where they conflict. Ghoul's identity is one accent color, the ghost mark and the launch splash.
 
 ## Material and color
 
-The window uses Mica through `window-vibrancy`. The webview and body are
-transparent. Page surfaces are translucent fills over Mica. When Mica is not
-available the same tokens render as opaque surfaces.
+The window uses Mica through `window-vibrancy`. The webview and body are transparent. Page surfaces are translucent fills over Mica. When Mica is unavailable, `data-material="solid"` renders the same tokens as opaque surfaces. High contrast always uses solid system colors.
 
-All color values come from the WinUI theme resources in
-`Common_themeresources_any.xaml`.
+Values below are the implemented tokens in `apps/desktop/src/app.css`; color values come from the WinUI theme resources in `Common_themeresources_any.xaml`.
 
 | Token | Dark | Light |
 | --- | --- | --- |
-| `surface-base` | `#202020` | `#F3F3F3` |
-| `surface-layer` | `#4C3A3A3A` | `#80FFFFFF` |
-| `surface-alt` | `#0DFFFFFF` | `#FFFFFF` |
-| `fill-control` | `#0FFFFFFF` | `#B3FFFFFF` |
-| `fill-control-hover` | `#15FFFFFF` | `#80F9F9F9` |
-| `fill-subtle-hover` | `#0FFFFFFF` | `#09000000` |
-| `fill-subtle-pressed` | `#0AFFFFFF` | `#06000000` |
-| `stroke-control` | `#12FFFFFF` | `#0F000000` |
-| `stroke-control-strong` | `#18FFFFFF` | `#29000000` |
-| `stroke-divider` | `#15FFFFFF` | `#0F000000` |
-| `text-primary` | `#FFFFFF` | `#E4000000` |
-| `text-secondary` | `#C5FFFFFF` | `#9E000000` |
-| `text-disabled` | `#5DFFFFFF` | `#5C000000` |
+| `surface-solid` | `#202020` | `#F3F3F3` |
+| `surface-base` | `rgba(32,32,32,.88)` | `rgba(243,243,243,.92)` |
+| `surface-layer` | `rgba(58,58,58,.30)` | `rgba(255,255,255,.50)` |
+| `surface-flyout` | `#2C2C2C` | `#FFFFFF` |
+| `surface-control` | `rgba(255,255,255,.06)` | `rgba(255,255,255,.70)` |
+| `surface-subtle-hover` | `rgba(255,255,255,.06)` | `rgba(0,0,0,.035)` |
+| `surface-selected` | `rgba(255,255,255,.05)` | `rgba(0,0,0,.04)` |
+| `stroke-control` | `rgba(255,255,255,.07)` | `rgba(0,0,0,.059)` |
+| `stroke-strong` | `rgba(255,255,255,.094)` | `rgba(0,0,0,.16)` |
+| `stroke-divider` | `rgba(255,255,255,.08)` | `rgba(0,0,0,.059)` |
+| `text-primary` | `#FFFFFF` | `rgba(0,0,0,.894)` |
+| `text-secondary` | `rgba(255,255,255,.77)` | `rgba(0,0,0,.62)` |
+| `text-disabled` | `rgba(255,255,255,.36)` | `rgba(0,0,0,.36)` |
 | `status-success` | `#6CCB5F` | `#0F7B0F` |
 | `status-caution` | `#FCE100` | `#9D5D00` |
 | `status-critical` | `#FF99A4` | `#C42B1C` |
-| `focus-outer` | `#FFFFFF` | `#E4000000` |
-| `focus-inner` | `#B3000000` | `#B3FFFFFF` |
+| `close-hover` | `#C42B1C` | `#C42B1C` |
 
-Text uses primary and secondary only. Disabled text is exempt from contrast.
-Tertiary text is not used for information. The dark window scrim renders at
-0.88 opacity so wallpaper variation cannot push secondary text below AA.
+Text uses primary and secondary only. Disabled text is exempt from contrast. Tertiary text is not used for information. The dark window scrim renders at 0.88 opacity so wallpaper variation cannot push secondary text below AA. Semantic colors always appear next to text, never as color alone.
 
 ### Accent
 
-The accent is the Windows accent color from
-`HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent\AccentColorMenu`.
-Focus rings, switches, the navigation pill and the primary button use it. The
-frontend chooses black or white text by luminance, then lightens or darkens the
-fill until the pair reaches 4.5:1. This keeps every system accent readable.
+The accent is the Windows accent color from `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent\AccentColorMenu`. Focus rings, switches, the navigation pill, the selected setting and the primary button use it. `lib/theme.ts` chooses black or white text by luminance, then lightens or darkens the fill until text reaches 4.5:1 and the fill reaches 3:1 against the window surface. `theme.test.ts` checks sampled system colors in both themes.
 
-When the registry value is missing, the accent is the ghost mark's cyan
-`#63C7E8`. That keeps identity when the system value is unavailable. A
-`contrast.test.ts` check reads this CSS, composites alpha over both Mica
-extremes and fails below 4.5:1 for text and 3:1 for focus and controls.
+When the registry value is missing, the accent is the ghost mark's cyan `#63C7E8`. High contrast maps the accent to system `Highlight` and text to `HighlightText`.
 
 ## Geometry and spacing
 
-- Window and flyouts: 8px radius. Controls, rows, cards and progress bars: 4px.
+- Window, dialogs, flyouts and expanders: 8px radius. Controls, rows, cards and progress bars: 4px.
 - Spacing tokens: 2, 4, 8, 12, 16, 20, 24, 32px. Components use only these.
-- Title bar 40px. Navigation rail 216px expanded, 52px collapsed. Footer 40px.
-- Page title 20px semibold. Command bar sits on the title row, right aligned.
-- Page content maximum width 1040px. Window minimum 860 by 560.
-- Compact density: setting row 44px, 64px with a description. Table row 34px.
-  Comfortable density: 48px, 72px and 40px. Navigation item 40px.
+- Title bar 40px. Rail 216px expanded, 52px collapsed. Footer 40px. Page header 56px.
+- Page content maximum width 1040px. Settings stacks use 760px so text lines stay readable.
+- Window minimum 860 by 560. The launch splash is a fixed 420 by 244.
+- Compact density: row 44px, two-line setting row 64px, table row 34px, navigation item 40px. Comfortable: 48px, 72px, 40px and 44px.
+- Snap Layouts hover is not reproduced; see `docs/adr/0009-custom-caption-buttons.md`. Caption buttons, drag and double-click maximize work.
 
 ## Type
 
-System stack only:
-`"Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`.
-Monospace stack: `"Cascadia Mono", "Cascadia Code", Consolas, monospace`.
+System stack only: `"Segoe UI Variable Text", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif`. Monospace stack: `"Cascadia Mono", "Cascadia Code", Consolas, monospace`.
 
 | Token | Size / line | Weight |
 | --- | --- | --- |
@@ -77,97 +59,84 @@ Monospace stack: `"Cascadia Mono", "Cascadia Code", Consolas, monospace`.
 | `title` | 28 / 36 | 600 |
 | `mono` | 12 / 18 | 400 |
 
-Icons are Fluent System Icons at 16px in controls and 20px in settings rows.
-The ghost mark is the only non-Fluent icon.
+Icons are Fluent System Icons at 14 to 16px in controls and 20px in settings rows. The ghost mark is the only other icon.
 
 ## Shell
 
-1. Title bar: ghost mark, "Ghoul", a search button that opens the palette,
-   portable text with a path tooltip, then caption buttons. The bar is the drag
-   region and double-clicks to maximize.
-2. Rail: icon and label rows. The selected row has a 3 by 16px accent pill on
-   its left edge and a subtle fill. A hamburger toggles the rail; the state is
-   stored in `localStorage`. Collapsed rows show tooltips. About is pinned at
-   the bottom.
-3. Page header: title left, command bar right. No subtitle, no hero.
-4. Footer: state items left, Launch split button right. State items are
-   version, channel, client state, update state and presence. Each links to the
-   page that explains it. The split menu offers Launch and Repair and launch.
+1. Title bar: ghost mark, "Ghoul", a centered search button that opens the palette, a portable label with the data directory in its tooltip, and minimize, maximize or restore, and close. The bar is the drag region and double-clicks to maximize.
+2. Rail: icon and label rows. The selected row has a 3 by 16px accent pill at its left edge and a subtle fill. A hamburger toggles the rail; `localStorage` remembers it. Collapsed rows show label and shortcut tooltips. About is pinned at the bottom.
+3. Page header: title left, the page's command bar right. No subtitle, no hero.
+4. Footer: version, channel, client state, update state and presence on the left. Each opens the page that explains it. A Launch split button on the right becomes Install when no client exists; its menu holds Repair and launch. Launch is visible on every page.
 
 ## Pages
 
-| Page | Shortcut | Content |
+| Page | Shortcut | Content and command bar |
 | --- | --- | --- |
-| Home `Ctrl+1` | Install version, channel, last check, update state, link state, game session with timer. Update progress appears in place with throughput and a sparkline. Command bar: Launch, Check for updates, Repair. |
-| Client `Ctrl+,` | Channel, install location with Browse and inline confirm, installed versions table (version, channel, size, installed, remove) and total size. Command bar: Repair, Remove old versions, Open folder. |
-| Integrations `Ctrl+3` | Discord presence, activity tracking. Command bar: Open Discord settings. |
-| Startup `Ctrl+4` | Start with Windows, start in tray, game links. Appearance: theme and density. Command bar: Open Windows startup settings. |
-| Logs `Ctrl+5` | Current log in monospace, level and text filters, bounded scroll and copy. Command bar: Open folder, Copy, Reveal file. |
-| About `Ctrl+6` | Version, Ghoul update state and check, license, disclaimer, shortcuts, links. Command bar: Check for updates. |
+| Home | `Ctrl+1` | Install state, update state, game links, install location, and the live session timer or in-place update progress with throughput and sparkline. Actions: Launch client, Check for updates, Repair client. |
+| Client | `Ctrl+2` or `Ctrl+,` | Channel, install location with Browse and an inline confirm, the installed versions table (version, channel, size, installed, remove) and total size. Actions: Repair client, Remove old versions, Open install folder. |
+| Integrations | `Ctrl+3` | Discord presence and game activity. Action: Open Discord activity settings. |
+| Startup | `Ctrl+4` | Start with Windows, start in the tray, game links; Appearance has theme and density. No command bar. |
+| Logs | `Ctrl+5` | Current log in monospace with level and text filters, bounded horizontal and vertical scroll, copied visible lines and file reveal. Actions: Open log folder, Copy visible log, Reveal log file. |
+| About | `Ctrl+6` | Version, Ghoul update state and check, license, project links, keyboard list and the unofficial notice. The update row holds its own Check action; there is no command bar. |
 
-No page has a save bar. Every control saves immediately and the six pages
-refresh from the returned application state. Only the install location asks
-for confirmation, inline.
+No page has a save bar. Every control saves immediately and the view refreshes from the returned application state. Only the install location asks for confirmation, inline. Appearance lives on Startup because the specification has no Settings page.
+
+## Splash
+
+The launch window is fixed at 420 by 244 and never resizes between states. It shows the ghost mark, one status line, a 3px Fluent progress bar and a Cancel button. Determinate progress eases; resolving uses the indeterminate animation. A failure replaces the status with "Launch failed", a short cause, Retry and View log. A finished install shows the version and Starting Roblox, or Client ready for a repair without launch. The window fades in once. It applies the saved or system theme and follows system theme changes.
 
 ## Components
 
-`Button`, `SplitButton`, `NavItem`, `CommandBar`, `SettingRow`, `SettingGroup`,
-`SettingExpander`, `Switch`, `Select`, `Table`, `Palette`, `StatusItem`,
-`ProgressBar`, `Sparkline`, `Tooltip`, `Titlebar`. Buttons have primary,
-standard and subtle variants with hover, pressed, focus-visible and disabled
-states. Switch and Select follow Fluent geometry and keyboard behavior. The
-Select is a custom listbox, not a native element.
+`Titlebar`, `NavRail`, `NavItem`, `Footer`, `Page`, `CommandBar`, `SettingRow`, `SettingGroup`, `SettingExpander`, `Switch`, `Select`, `Button`, `SplitButton`, `Table`, `Palette`, `StatusItem`, `ProgressBar`, `Sparkline`, `Note` and `Tooltip`. Buttons have primary, standard and subtle variants with hover, pressed, focus-visible and disabled states. Switch and Select follow Fluent geometry and keyboard behavior; Select is a custom listbox, not a native element. All components live in `apps/desktop/src/lib/ui/`.
 
 ## Actions and keyboard
 
-One action registry supplies the command bars, footer, palette and tooltips.
-Each setting row has a stable id for search.
+One typed registry in `lib/actions.ts` supplies the page command bars, footer, palette and tooltips. Each setting row has a stable id for search.
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl+K` | Open the command palette |
+| `Ctrl+K` | Open or close the command palette |
 | `Ctrl+1` to `Ctrl+6` | Home, Client, Integrations, Startup, Logs, About |
 | `Ctrl+,` | Client |
 | `Ctrl+L` | Launch |
 | `F5` | Check for updates |
 | `Esc` | Close the palette, flyout or dialog |
 
-The palette searches actions, pages and setting rows with a subsequence match.
-Selecting a setting opens its page, scrolls the row into view and highlights
-it for 1.2 seconds. Shortcuts appear in tooltips and beside palette items.
+The palette matches action titles and details, page names and every setting row. Enter runs the active result. Selecting a setting opens its page, scrolls the row into view and highlights it for 1.2 seconds. Shortcuts appear in tooltips, palette rows and the About list.
 
 ## Motion
 
-- Hover and pressed feedback: immediate, no transition on color.
-- Page change: 120ms fade with 4px rise. No animation on the first Home paint.
-- Flyout and palette: 120ms fade and 2px rise.
+- Hover and pressed feedback is immediate.
+- Page change: 120ms fade with a 4px rise. The first Home paint does not animate.
+- Palette and flyouts fade in for 120ms; no layout animation.
 - Switch thumb: 150ms `cubic-bezier(0, 0, 0, 1)`.
-- Determinate progress eases width at 150ms. Indeterminate progress uses one
-  traveling bar, never a glow.
-- `prefers-reduced-motion`: remove slide, shorten fade to 60ms, keep progress
-  legible without travel.
+- Determinate progress eases width at 150ms. Indeterminate progress is one traveling bar.
+- `prefers-reduced-motion` removes page movement, shortens transitions and stops indeterminate travel; status text remains.
 
 ## Themes and density
 
-Light, Dark and High contrast are token sets on `data-theme`. System follows
-`prefers-color-scheme` live. High contrast maps to system colors and also
-honors `forced-colors`. A later user theme is one JSON file of overrides; no
-theme import is built here. Density is `data-density` on the root.
+Light, Dark and High contrast are token sets on `data-theme`. System follows `prefers-color-scheme` live, including the splash. High contrast maps to `Canvas`, `CanvasText`, `ButtonFace`, `ButtonText`, `Highlight` and `HighlightText`, disables Mica and honors `forced-colors`. Density is `data-density` on the root. A later user theme can be one JSON file of token overrides; theme import is not built here.
 
 ## Voidstrap parity
 
 | Capability | Status |
 | --- | --- |
 | Install, update and launch the client | Covered |
-| Channel selection | Covered. One active version, old versions can be removed. |
+| Repair the current client | Covered |
+| Remove old client versions | Covered |
+| Channel selection | Covered; one active version at a time |
+| Portable mode | Covered; login and protocol entries stay unchanged |
+| Start with Windows and tray start | Covered; portable mode leaves the sign-in entry unchanged |
+| `roblox-player` link handling | Covered with a toggle |
 | Discord presence | Covered, off by default |
-| Startup and tray behavior | Covered |
-| Protocol link handling | Covered, toggleable outside portable mode |
-| Logs | Covered |
-| Theme and density | Covered |
+| Game activity and session timer | Covered from the local client log |
+| Log viewer | Covered with filters, copy and reveal |
+| Theme and density | Covered, including High contrast |
+| Ghoul self-update | Covered; verified updates install on the next start |
+| Server browser and joining places | Deferred; needs Roblox web endpoints outside the current network scope |
+| Account management and cookies | Deferred; credentials are out of scope |
+| Multiple accounts or concurrent clients | Not supported; the single-instance guard keeps one launch log and one install root |
 | Mods and extensions | Out of scope by project rule |
 | FastFlags | Out of scope by project rule |
 | Asset dumping and shader injection | Out of scope by project rule |
-| Server browser and joining places | Deferred. It needs Roblox web endpoints outside the allowed network scope. |
-| Account management and cookie storage | Deferred. Credentials are out of scope. |
-| Custom theme import | Deferred to a later task, as specified. |
+| Custom theme import | Deferred to a later task; token structure is ready |
