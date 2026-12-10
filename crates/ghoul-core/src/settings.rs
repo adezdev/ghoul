@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::types::Channel;
 
 /// Current settings schema version.
-pub const SETTINGS_VERSION: u32 = 1;
+pub const SETTINGS_VERSION: u32 = 2;
 
 /// User settings, stored as TOML.
 ///
@@ -34,8 +34,63 @@ pub struct Settings {
     channel: Channel,
     #[serde(default)]
     presence: bool,
+    #[serde(default = "enabled")]
+    activity: bool,
     #[serde(default)]
     startup: Startup,
+    #[serde(default)]
+    appearance: Appearance,
+}
+
+/// The color theme selected by the user.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThemePreference {
+    /// Follow the Windows setting.
+    #[default]
+    System,
+    /// Always use the light theme.
+    Light,
+    /// Always use the dark theme.
+    Dark,
+    /// Use the high contrast theme.
+    HighContrast,
+}
+
+/// The row density selected by the user.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Density {
+    /// Tight rows for more content.
+    #[default]
+    Compact,
+    /// Standard Fluent row heights.
+    Comfortable,
+}
+
+/// Visual preferences for the desktop app.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Appearance {
+    theme: ThemePreference,
+    density: Density,
+}
+
+impl Appearance {
+    /// Creates an appearance preference.
+    pub fn new(theme: ThemePreference, density: Density) -> Self {
+        Self { theme, density }
+    }
+
+    /// Returns the color theme.
+    pub fn theme(&self) -> ThemePreference {
+        self.theme
+    }
+
+    /// Returns the row density.
+    pub fn density(&self) -> Density {
+        self.density
+    }
 }
 
 /// Startup behavior for the desktop app.
@@ -70,6 +125,10 @@ const fn current_version() -> u32 {
     SETTINGS_VERSION
 }
 
+const fn enabled() -> bool {
+    true
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -77,7 +136,9 @@ impl Default for Settings {
             install_dir: None,
             channel: Channel::live(),
             presence: false,
+            activity: true,
             startup: Startup::default(),
+            appearance: Appearance::default(),
         }
     }
 }
@@ -116,6 +177,26 @@ impl Settings {
     /// Enables or disables Discord presence.
     pub fn set_presence(&mut self, enabled: bool) {
         self.presence = enabled;
+    }
+
+    /// Returns whether game activity tracking is enabled.
+    pub fn activity_enabled(&self) -> bool {
+        self.activity
+    }
+
+    /// Enables or disables game activity tracking.
+    pub fn set_activity(&mut self, enabled: bool) {
+        self.activity = enabled;
+    }
+
+    /// Returns the visual preferences.
+    pub fn appearance(&self) -> Appearance {
+        self.appearance
+    }
+
+    /// Replaces the visual preferences.
+    pub fn set_appearance(&mut self, appearance: Appearance) {
+        self.appearance = appearance;
     }
 
     /// Returns the startup configuration.
@@ -170,7 +251,11 @@ impl Settings {
                         let legacy: LegacySettings = toml::from_str(text)?;
                         Ok(Self::from(legacy))
                     }
-                    1 => Ok(toml::from_str(text)?),
+                    1 | 2 => {
+                        let mut settings: Self = toml::from_str(text)?;
+                        settings.schema_version = SETTINGS_VERSION;
+                        Ok(settings)
+                    }
                     version => Err(SettingsError::NewerVersion {
                         version,
                         supported: SETTINGS_VERSION,
@@ -212,10 +297,12 @@ impl From<LegacySettings> for Settings {
             install_dir: legacy.install_path,
             channel: legacy.channel,
             presence: legacy.discord_presence,
+            activity: true,
             startup: Startup {
                 launch_at_login: legacy.launch_on_startup,
                 start_in_tray: false,
             },
+            appearance: Appearance::default(),
         }
     }
 }
@@ -247,7 +334,9 @@ pub enum SettingsError {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{SETTINGS_VERSION, Settings, SettingsError, Startup};
+    use super::{
+        Appearance, Density, SETTINGS_VERSION, Settings, SettingsError, Startup, ThemePreference,
+    };
 
     #[test]
     fn defaults_keep_presence_off() {
@@ -264,9 +353,31 @@ mod tests {
         settings.set_install_dir(Some(PathBuf::from("D:/Games/Ghoul")));
         settings.set_presence(true);
         settings.set_startup(Startup::new(true, true));
+        settings.set_appearance(Appearance::new(
+            ThemePreference::HighContrast,
+            Density::Comfortable,
+        ));
         let text = settings.to_toml().expect("settings serialize");
         let parsed = Settings::from_toml(&text).expect("settings parse");
         assert_eq!(parsed, settings);
+    }
+
+    #[test]
+    fn version_one_gains_defaults() {
+        let old = "schema_version = 1\nchannel = 'LIVE'\npresence = true\n";
+        let settings = Settings::from_toml(old).expect("version one parses");
+        assert_eq!(settings.schema_version(), SETTINGS_VERSION);
+        assert!(settings.presence_enabled());
+        assert!(settings.activity_enabled());
+        assert_eq!(settings.appearance(), Appearance::default());
+    }
+
+    #[test]
+    fn appearance_round_trips() {
+        let text = "theme = 'light'\ndensity = 'comfortable'\n";
+        let appearance: Appearance = toml::from_str(text).expect("appearance parses");
+        assert_eq!(appearance.theme(), ThemePreference::Light);
+        assert_eq!(appearance.density(), Density::Comfortable);
     }
 
     #[test]
@@ -298,10 +409,10 @@ mod tests {
 
     #[test]
     fn rejects_a_newer_schema() {
-        let result = Settings::from_toml("schema_version = 2\n");
+        let result = Settings::from_toml("schema_version = 3\n");
         assert!(matches!(
             result,
-            Err(SettingsError::NewerVersion { version: 2, .. })
+            Err(SettingsError::NewerVersion { version: 3, .. })
         ));
     }
 
