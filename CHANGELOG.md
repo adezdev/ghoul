@@ -3,14 +3,35 @@
 All notable changes to this project are documented in this file.
 
 The format follows Keep a Changelog and the project uses Semantic Versioning.
+## [0.1.10] - 2026-12-10
+
+### Added
+
+- save and restore the protocol handler
+- check release tags against their commits
+
+
+### Changed
+
+- cover recorded links and log redaction
+- document a sandbox test for the handler
+
+
+### Fixed
+
+- start the client on its home experience
+
+
 ## [0.1.9] - 2026-12-10
 
 ### Changed
 
 - cover the switch knob's on-accent token
 - add a dev fixture that release builds omit
+- v0.1.9
 - extend the debug fixture to every screenshot state
 - refresh every screenshot for v0.1.9
+- consolidate the v0.1.9 changelog
 
 
 ### Fixed

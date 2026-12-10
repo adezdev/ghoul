@@ -1439,7 +1439,7 @@ dependencies = [
 
 [[package]]
 name = "ghoul-activity"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "notify",
  "proptest",
@@ -1450,7 +1450,7 @@ dependencies = [
 
 [[package]]
 name = "ghoul-cli"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "anyhow",
  "ghoul-core",
@@ -1462,7 +1462,7 @@ dependencies = [
 
 [[package]]
 name = "ghoul-core"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "proptest",
  "serde",
@@ -1473,7 +1473,7 @@ dependencies = [
 
 [[package]]
 name = "ghoul-deploy"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "futures-util",
  "ghoul-core",
@@ -1492,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "ghoul-desktop"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "anyhow",
  "directories",
@@ -1520,7 +1520,7 @@ dependencies = [
 
 [[package]]
 name = "ghoul-platform"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "ghoul-core",
  "thiserror 2.0.21",
@@ -1531,7 +1531,7 @@ dependencies = [
 
 [[package]]
 name = "ghoul-presence"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "discord-rich-presence",
  "thiserror 2.0.21",
@@ -6375,7 +6375,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "anyhow",
  "semver",
