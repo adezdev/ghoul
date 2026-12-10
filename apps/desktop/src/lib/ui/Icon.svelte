@@ -1,5 +1,6 @@
 <script module lang="ts">
   import IconAbout from "~icons/fluent/info-24-regular";
+  import IconAppearance from "~icons/fluent/paint-brush-24-regular";
   import IconCheck from "~icons/fluent/checkmark-24-regular";
   import IconChevronDown from "~icons/fluent/chevron-down-24-regular";
   import IconChevronRight from "~icons/fluent/chevron-right-24-regular";
@@ -29,6 +30,7 @@
 
   const icons = {
     about: IconAbout,
+    appearance: IconAppearance,
     check: IconCheck,
     chevronDown: IconChevronDown,
     chevronRight: IconChevronRight,

@@ -34,11 +34,11 @@ describe("action registry", () => {
   it("defines each action once with a matching id", () => {
     const actions = createActions(context());
     const entries = Object.entries(actions);
-    expect(entries).toHaveLength(19);
+    expect(entries).toHaveLength(20);
     for (const [id, action] of entries) {
       expect(action.id).toBe(id);
     }
-    expect(new Set(actionList(actions).map((action) => action.id)).size).toBe(19);
+    expect(new Set(actionList(actions).map((action) => action.id)).size).toBe(20);
   });
 
   it("delegates client actions with the right flags", () => {
@@ -86,9 +86,15 @@ describe("action registry", () => {
     expect(calls.navigate).toHaveBeenCalledWith("logs");
     actions["go-client"].run();
     expect(calls.navigate).toHaveBeenLastCalledWith("client");
+    actions["go-appearance"].run();
+    expect(calls.navigate).toHaveBeenLastCalledWith("appearance");
     expect(actions["go-home"].shortcut).toBe("Ctrl+1");
     expect(actions["go-client"].shortcut).toBe("Ctrl+2");
     expect(actions["go-client"].alternateShortcut).toBe("Ctrl+,");
+    expect(actions["go-appearance"].shortcut).toBe("Ctrl+4");
+    expect(actions["go-startup"].shortcut).toBe("Ctrl+5");
+    expect(actions["go-logs"].shortcut).toBe("Ctrl+6");
+    expect(actions["go-about"].shortcut).toBe("Ctrl+7");
   });
 });
 

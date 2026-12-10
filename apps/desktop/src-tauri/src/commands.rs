@@ -63,7 +63,12 @@ pub(crate) fn save_settings(
         input.launch_at_login && !portable,
         input.start_in_tray,
     ));
-    settings.set_appearance(Appearance::new(input.theme, input.density));
+    settings.set_appearance(Appearance::new(
+        input.theme,
+        input.density,
+        input.accent,
+        input.rail,
+    ));
 
     if let Err(error) = write_settings(&state.paths.settings_file(), &settings) {
         tracing::error!(%error, "could not save settings");

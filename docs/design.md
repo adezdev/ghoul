@@ -15,26 +15,27 @@ Values below are the implemented tokens in `apps/desktop/src/app.css`; color val
 | `surface-layer` | `rgba(58,58,58,.30)` | `rgba(255,255,255,.50)` |
 | `surface-flyout` | `#2C2C2C` | `#FFFFFF` |
 | `surface-control` | `rgba(255,255,255,.06)` | `rgba(255,255,255,.70)` |
+| `surface-track` | `rgba(255,255,255,.07)` | `rgba(0,0,0,.059)` |
 | `surface-subtle-hover` | `rgba(255,255,255,.06)` | `rgba(0,0,0,.035)` |
 | `surface-selected` | `rgba(255,255,255,.05)` | `rgba(0,0,0,.04)` |
-| `stroke-control` | `rgba(255,255,255,.07)` | `rgba(0,0,0,.059)` |
-| `stroke-strong` | `rgba(255,255,255,.094)` | `rgba(0,0,0,.16)` |
+| `stroke-control` | `rgba(255,255,255,.38)` | `rgba(0,0,0,.45)` |
+| `stroke-strong` | `rgba(255,255,255,.50)` | `rgba(0,0,0,.55)` |
 | `stroke-divider` | `rgba(255,255,255,.08)` | `rgba(0,0,0,.059)` |
 | `text-primary` | `#FFFFFF` | `rgba(0,0,0,.894)` |
 | `text-secondary` | `rgba(255,255,255,.77)` | `rgba(0,0,0,.62)` |
-| `text-disabled` | `rgba(255,255,255,.36)` | `rgba(0,0,0,.36)` |
+| `text-disabled` | `rgba(255,255,255,.57)` | `rgba(0,0,0,.57)` |
 | `status-success` | `#6CCB5F` | `#0F7B0F` |
 | `status-caution` | `#FCE100` | `#9D5D00` |
 | `status-critical` | `#FF99A4` | `#C42B1C` |
-| `close-hover` | `#C42B1C` | `#C42B1C` |
+| `close-hover` | `#CD3021` | `#C42B1C` |
 
-Text uses primary and secondary only. Disabled text is exempt from contrast. Tertiary text is not used for information. The dark window scrim renders at 0.88 opacity so wallpaper variation cannot push secondary text below AA. Semantic colors always appear next to text, never as color alone.
+Text uses primary and secondary for information. Tertiary text is not used for information. Disabled text keeps 4.5:1 even though WCAG exempts inactive controls. The dark window scrim renders at 0.88 opacity so wallpaper variation cannot push secondary text below AA. Semantic colors always appear next to text, never as color alone.
+
+`contrast.test.ts` parses the tokens above, composites translucent values over each surface and checks every text token at 4.5:1 and focus rings, meaningful borders and state fills at 3:1. High contrast is checked with the nominal Windows High Contrast Black system palette. Divider lines and passive hover fills are decorative; a control passes when either its fill or its 3:1 border defines the boundary.
 
 ### Accent
 
-The accent is the Windows accent color from `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent\AccentColorMenu`. Focus rings, switches, the navigation pill, the selected setting and the primary button use it. `lib/theme.ts` chooses black or white text by luminance, then lightens or darkens the fill until text reaches 4.5:1 and the fill reaches 3:1 against the window surface. `theme.test.ts` checks sampled system colors in both themes.
-
-When the registry value is missing, the accent is the ghost mark's cyan `#63C7E8`. High contrast maps the accent to system `Highlight` and text to `HighlightText`.
+`accent` has two values. `ghoul`, the default, uses the ghost mark's cyan `#63C7E8`. `windows` reads the Windows accent color from `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent\AccentColorMenu` and falls back to the Ghoul cyan when the value is missing. Focus rings, switches, the navigation pill, the selected setting and the primary button use the result. For both values, `lib/theme.ts` chooses black or white text by luminance, then lightens or darkens the fill until text reaches 4.5:1 and the fill reaches 3:1 against the window surface. `theme.test.ts` checks sampled system colors in both themes. High contrast maps the accent to system `Highlight` and text to `HighlightText`.
 
 ## Geometry and spacing
 
@@ -64,7 +65,7 @@ Icons are Fluent System Icons at 14 to 16px in controls and 20px in settings row
 ## Shell
 
 1. Title bar: ghost mark, "Ghoul", a centered search button that opens the palette, a portable label with the data directory in its tooltip, and minimize, maximize or restore, and close. The bar is the drag region and double-clicks to maximize.
-2. Rail: icon and label rows. The selected row has a 3 by 16px accent pill at its left edge and a subtle fill. A hamburger toggles the rail; `localStorage` remembers it. Collapsed rows show label and shortcut tooltips. About is pinned at the bottom.
+2. Rail: icon and label rows. The selected row has a 3 by 16px accent pill at its left edge and a subtle fill. A hamburger toggles the rail; the `rail` setting remembers it, so the toggle and the Appearance page stay in sync. Collapsed rows show label and shortcut tooltips. About is pinned at the bottom.
 3. Page header: title left, the page's command bar right. No subtitle, no hero.
 4. Footer: version, channel, client state, update state and presence on the left. Each opens the page that explains it. A Launch split button on the right becomes Install when no client exists; its menu holds Repair and launch. Launch is visible on every page.
 
@@ -75,11 +76,12 @@ Icons are Fluent System Icons at 14 to 16px in controls and 20px in settings row
 | Home | `Ctrl+1` | Install state, update state, game links, install location, and the live session timer or in-place update progress with throughput and sparkline. Actions: Launch client, Check for updates, Repair client. |
 | Client | `Ctrl+2` or `Ctrl+,` | Channel, install location with Browse and an inline confirm, the installed versions table (version, channel, size, installed, remove) and total size. Actions: Repair client, Remove old versions, Open install folder. |
 | Integrations | `Ctrl+3` | Discord presence and game activity. Action: Open Discord activity settings. |
-| Startup | `Ctrl+4` | Start with Windows, start in the tray, game links; Appearance has theme and density. No command bar. |
-| Logs | `Ctrl+5` | Current log in monospace with level and text filters, bounded horizontal and vertical scroll, copied visible lines and file reveal. Actions: Open log folder, Copy visible log, Reveal log file. |
-| About | `Ctrl+6` | Version, Ghoul update state and check, license, project links, keyboard list and the unofficial notice. The update row holds its own Check action; there is no command bar. |
+| Appearance | `Ctrl+4` | Theme, density, accent and the navigation rail state. No command bar. |
+| Startup | `Ctrl+5` | Start with Windows, start in the tray and game links. No command bar. |
+| Logs | `Ctrl+6` | Current log in monospace with level and text filters, bounded horizontal and vertical scroll, copied visible lines and file reveal. Actions: Open log folder, Copy visible log, Reveal log file. |
+| About | `Ctrl+7` | Version, Ghoul update state and check, license, project links, keyboard list and the unofficial notice. The update row holds its own Check action; there is no command bar. |
 
-No page has a save bar. Every control saves immediately and the view refreshes from the returned application state. Only the install location asks for confirmation, inline. Appearance lives on Startup because the specification has no Settings page.
+No page has a save bar. Every control saves immediately and the view refreshes from the returned application state. Only the install location asks for confirmation, inline.
 
 ## Splash
 
@@ -96,7 +98,7 @@ One typed registry in `lib/actions.ts` supplies the page command bars, footer, p
 | Keys | Action |
 | --- | --- |
 | `Ctrl+K` | Open or close the command palette |
-| `Ctrl+1` to `Ctrl+6` | Home, Client, Integrations, Startup, Logs, About |
+| `Ctrl+1` to `Ctrl+7` | Home, Client, Integrations, Appearance, Startup, Logs, About |
 | `Ctrl+,` | Client |
 | `Ctrl+L` | Launch |
 | `F5` | Check for updates |
@@ -115,14 +117,14 @@ The palette matches action titles and details, page names and every setting row.
 
 ## Themes and density
 
-Light, Dark and High contrast are token sets on `data-theme`. System follows `prefers-color-scheme` live, including the splash. High contrast maps to `Canvas`, `CanvasText`, `ButtonFace`, `ButtonText`, `Highlight` and `HighlightText`, disables Mica and honors `forced-colors`. Density is `data-density` on the root. A later user theme can be one JSON file of token overrides; theme import is not built here.
+Light, Dark and High contrast are token sets on `data-theme`. System follows `prefers-color-scheme` live, including the splash. High contrast maps to `Canvas`, `CanvasText`, `ButtonFace`, `ButtonText`, `Highlight` and `HighlightText`, disables Mica and honors `forced-colors`. Density is `data-density` on the root. The accent source and the rail state are saved in `settings.toml`. A later user theme can be one JSON file of token overrides; theme import is not built here.
 
 ## Screenshots
 
-`docs/screenshots/` holds 1000 by 680 captures of every page in light and
-dark, the empty Home state, High contrast, and the launch splash at 420 by
-244. The captures use the development preview, so they show the opaque
-fallback; Tauri applies Mica to the real window.
+`docs/screenshots/` holds 1000 by 680 captures of the real portable window
+at 100% scale on a bright desktop background, in light and dark, plus the
+empty Home state, High contrast and the launch splash at 420 by 244. The
+Mica tint over the wallpaper is visible behind the translucent page surfaces.
 
 ## Voidstrap parity
 

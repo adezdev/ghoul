@@ -32,8 +32,6 @@ import { refreshMaterial } from "./ipc";
 
 export type SettingsPatch = Partial<SettingsInput>;
 
-const NAV_KEY = "ghoul.nav.collapsed";
-
 export class AppStore {
   view = $state<AppView | null>(null);
   booting = $state(true);
@@ -74,16 +72,11 @@ export class AppStore {
   }
 
   async init(): Promise<void> {
-    try {
-      this.navCollapsed = localStorage.getItem(NAV_KEY) === "1";
-    } catch {
-      this.navCollapsed = false;
-    }
-
     if (!isTauri()) {
       if (import.meta.env.DEV) {
         const demo = await import("./demo");
         this.view = demo.demoView();
+        this.navCollapsed = this.view.rail === "collapsed";
         this.versions = demo.demoVersions();
         this.log = demo.demoLog();
         applyAppearance(this.view);
@@ -198,6 +191,7 @@ export class AppStore {
       const next = await appView();
       const previous = this.view;
       this.view = next;
+      this.navCollapsed = next.rail === "collapsed";
       applyAppearance(next);
       if (previous && previous.theme !== next.theme) {
         void refreshMaterial().catch(() => undefined);
@@ -263,12 +257,21 @@ export class AppStore {
   }
 
   toggleNav(): void {
-    this.navCollapsed = !this.navCollapsed;
-    try {
-      localStorage.setItem(NAV_KEY, this.navCollapsed ? "1" : "0");
-    } catch {
-      // Storage is optional; the rail still toggles for this session.
+    if (this.saving) {
+      return;
     }
+    const previous = this.navCollapsed;
+    this.navCollapsed = !previous;
+    if (!isTauri()) {
+      return;
+    }
+    void this.update({
+      rail: this.navCollapsed ? "collapsed" : "expanded",
+    }).then((saved) => {
+      if (!saved) {
+        this.navCollapsed = previous;
+      }
+    });
   }
 
   openPalette(): void {
@@ -310,6 +313,7 @@ export class AppStore {
     try {
       const next = await saveSettings(inputFrom(view, patch));
       this.view = next;
+      this.navCollapsed = next.rail === "collapsed";
       applyAppearance(next);
       if (view.theme !== next.theme) {
         void refreshMaterial().catch(() => undefined);
@@ -462,6 +466,8 @@ function inputFrom(view: AppView, patch: SettingsPatch): SettingsInput {
     startInTray: patch.startInTray ?? view.startInTray,
     theme: patch.theme ?? view.theme,
     density: patch.density ?? view.density,
+    accent: patch.accent ?? view.accentPreference,
+    rail: patch.rail ?? view.rail,
   };
 }
 
@@ -470,6 +476,7 @@ function isPage(value: string): value is PageId {
     value === "home" ||
     value === "client" ||
     value === "integrations" ||
+    value === "appearance" ||
     value === "startup" ||
     value === "logs" ||
     value === "about"

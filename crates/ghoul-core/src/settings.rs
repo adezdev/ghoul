@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::types::Channel;
 
 /// Current settings schema version.
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 
 /// User settings, stored as TOML.
 ///
@@ -68,18 +68,52 @@ pub enum Density {
     Comfortable,
 }
 
+/// The accent color selected by the user.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AccentPreference {
+    /// Use the fixed Ghoul accent.
+    #[default]
+    Ghoul,
+    /// Follow the Windows accent color.
+    Windows,
+}
+
+/// The default navigation rail state.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RailPreference {
+    /// Show labels beside the rail icons.
+    #[default]
+    Expanded,
+    /// Show icons only.
+    Collapsed,
+}
+
 /// Visual preferences for the desktop app.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Appearance {
     theme: ThemePreference,
     density: Density,
+    accent: AccentPreference,
+    rail: RailPreference,
 }
 
 impl Appearance {
     /// Creates an appearance preference.
-    pub fn new(theme: ThemePreference, density: Density) -> Self {
-        Self { theme, density }
+    pub fn new(
+        theme: ThemePreference,
+        density: Density,
+        accent: AccentPreference,
+        rail: RailPreference,
+    ) -> Self {
+        Self {
+            theme,
+            density,
+            accent,
+            rail,
+        }
     }
 
     /// Returns the color theme.
@@ -90,6 +124,16 @@ impl Appearance {
     /// Returns the row density.
     pub fn density(&self) -> Density {
         self.density
+    }
+
+    /// Returns the accent source.
+    pub fn accent(&self) -> AccentPreference {
+        self.accent
+    }
+
+    /// Returns the navigation rail state.
+    pub fn rail(&self) -> RailPreference {
+        self.rail
     }
 }
 
@@ -251,7 +295,7 @@ impl Settings {
                         let legacy: LegacySettings = toml::from_str(text)?;
                         Ok(Self::from(legacy))
                     }
-                    1 | 2 => {
+                    1..=3 => {
                         let mut settings: Self = toml::from_str(text)?;
                         settings.schema_version = SETTINGS_VERSION;
                         Ok(settings)
@@ -335,7 +379,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        Appearance, Density, SETTINGS_VERSION, Settings, SettingsError, Startup, ThemePreference,
+        AccentPreference, Appearance, Density, RailPreference, SETTINGS_VERSION, Settings,
+        SettingsError, Startup, ThemePreference,
     };
 
     #[test]
@@ -356,6 +401,8 @@ mod tests {
         settings.set_appearance(Appearance::new(
             ThemePreference::HighContrast,
             Density::Comfortable,
+            AccentPreference::Windows,
+            RailPreference::Collapsed,
         ));
         let text = settings.to_toml().expect("settings serialize");
         let parsed = Settings::from_toml(&text).expect("settings parse");
@@ -370,14 +417,30 @@ mod tests {
         assert!(settings.presence_enabled());
         assert!(settings.activity_enabled());
         assert_eq!(settings.appearance(), Appearance::default());
+        assert_eq!(settings.appearance().accent(), AccentPreference::Ghoul);
+        assert_eq!(settings.appearance().rail(), RailPreference::Expanded);
+    }
+
+    #[test]
+    fn version_two_gains_accent_and_rail_defaults() {
+        let old = "schema_version = 2\n\n[appearance]\ntheme = 'dark'\ndensity = 'comfortable'\n";
+        let settings = Settings::from_toml(old).expect("version two parses");
+        assert_eq!(settings.schema_version(), SETTINGS_VERSION);
+        assert_eq!(settings.appearance().theme(), ThemePreference::Dark);
+        assert_eq!(settings.appearance().density(), Density::Comfortable);
+        assert_eq!(settings.appearance().accent(), AccentPreference::Ghoul);
+        assert_eq!(settings.appearance().rail(), RailPreference::Expanded);
     }
 
     #[test]
     fn appearance_round_trips() {
-        let text = "theme = 'light'\ndensity = 'comfortable'\n";
+        let text =
+            "theme = 'light'\ndensity = 'comfortable'\naccent = 'windows'\nrail = 'collapsed'\n";
         let appearance: Appearance = toml::from_str(text).expect("appearance parses");
         assert_eq!(appearance.theme(), ThemePreference::Light);
         assert_eq!(appearance.density(), Density::Comfortable);
+        assert_eq!(appearance.accent(), AccentPreference::Windows);
+        assert_eq!(appearance.rail(), RailPreference::Collapsed);
     }
 
     #[test]
@@ -409,10 +472,10 @@ mod tests {
 
     #[test]
     fn rejects_a_newer_schema() {
-        let result = Settings::from_toml("schema_version = 3\n");
+        let result = Settings::from_toml("schema_version = 4\n");
         assert!(matches!(
             result,
-            Err(SettingsError::NewerVersion { version: 3, .. })
+            Err(SettingsError::NewerVersion { version: 4, .. })
         ));
     }
 

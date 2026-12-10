@@ -4,6 +4,7 @@ export type PageId =
   | "home"
   | "client"
   | "integrations"
+  | "appearance"
   | "startup"
   | "logs"
   | "about";
@@ -39,6 +40,7 @@ export type ActionId =
   | "go-home"
   | "go-client"
   | "go-integrations"
+  | "go-appearance"
   | "go-startup"
   | "go-logs"
   | "go-about";
@@ -206,12 +208,21 @@ export function createActions(context: ActionContext): Record<ActionId, Action> 
       enabled: ALWAYS,
       run: () => context.navigate("integrations"),
     },
+    "go-appearance": {
+      id: "go-appearance",
+      title: "Go to Appearance",
+      category: "Page",
+      icon: "appearance",
+      shortcut: "Ctrl+4",
+      enabled: ALWAYS,
+      run: () => context.navigate("appearance"),
+    },
     "go-startup": {
       id: "go-startup",
       title: "Go to Startup",
       category: "Page",
       icon: "startup",
-      shortcut: "Ctrl+4",
+      shortcut: "Ctrl+5",
       enabled: ALWAYS,
       run: () => context.navigate("startup"),
     },
@@ -220,7 +231,7 @@ export function createActions(context: ActionContext): Record<ActionId, Action> 
       title: "Go to Logs",
       category: "Page",
       icon: "logs",
-      shortcut: "Ctrl+5",
+      shortcut: "Ctrl+6",
       enabled: ALWAYS,
       run: () => context.navigate("logs"),
     },
@@ -229,7 +240,7 @@ export function createActions(context: ActionContext): Record<ActionId, Action> 
       title: "Go to About",
       category: "Page",
       icon: "about",
-      shortcut: "Ctrl+6",
+      shortcut: "Ctrl+7",
       enabled: ALWAYS,
       run: () => context.navigate("about"),
     },

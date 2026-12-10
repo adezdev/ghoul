@@ -55,7 +55,9 @@ export function demoView(): AppView {
     logsDir: "C:\\GhoulTest\\debug\\logs",
     theme: previewTheme(),
     density: previewDensity(),
-    accent: "#0078D4",
+    accentPreference: "ghoul",
+    accent: "#63C7E8",
+    rail: "expanded",
     mica: true,
     client: empty
       ? { installedVersion: null, installedHash: null }
@@ -127,7 +129,7 @@ export function demoLog(): LogView {
       `${time(5)} DEBUG ghoul_desktop::state: saved settings path="C:\\GhoulTest\\debug\\settings.toml"`,
       `${time(6)}  WARN ghoul_desktop::updates: update check timed out`,
       `${time(7)}  INFO ghoul_desktop::client_update: client version check finished version="0.751.0.7512042" current=false`,
-      `${time(8)} DEBUG ghoul_platform::appearance: accent color #0078D4`,
+      `${time(8)} DEBUG ghoul_platform::appearance: accent color #63C7E8`,
       `${time(9)}  INFO ghoul_desktop::launch: client started version="0.750.0.7502041"`,
     ],
   };

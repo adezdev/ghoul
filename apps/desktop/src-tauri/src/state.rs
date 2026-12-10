@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use directories::BaseDirs;
 use ghoul_activity::TailHandle;
-use ghoul_core::settings::{Settings, SettingsError};
+use ghoul_core::settings::{AccentPreference, Settings, SettingsError};
 use ghoul_presence::Presence;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
@@ -313,6 +313,12 @@ impl AppState {
             });
         let presence_available = crate::presence::available();
         let appearance = settings.appearance();
+        let accent = match appearance.accent() {
+            AccentPreference::Ghoul => "#63C7E8".to_string(),
+            AccentPreference::Windows => {
+                ghoul_platform::appearance::accent_color().unwrap_or_else(|| "#63C7E8".to_string())
+            }
+        };
         let current = client_files::current_install(&self.install_root());
         AppView {
             version: env!("CARGO_PKG_VERSION").to_string(),
@@ -331,8 +337,9 @@ impl AppState {
             logs_dir: self.paths.logs_dir().display().to_string(),
             theme: appearance.theme(),
             density: appearance.density(),
-            accent: ghoul_platform::appearance::accent_color()
-                .unwrap_or_else(|| "#63C7E8".to_string()),
+            accent_preference: appearance.accent(),
+            accent,
+            rail: appearance.rail(),
             mica: self.mica.load(Ordering::SeqCst),
             client: ClientView {
                 installed_version: current.as_ref().map(|entry| entry.version.clone()),
@@ -403,7 +410,9 @@ pub(crate) fn save_settings(path: &Path, settings: &Settings) -> Result<(), Stat
 mod tests {
     use std::path::PathBuf;
 
-    use ghoul_core::settings::{Appearance, Density, Settings, ThemePreference};
+    use ghoul_core::settings::{
+        AccentPreference, Appearance, Density, RailPreference, Settings, ThemePreference,
+    };
     use ghoul_core::types::Channel;
 
     use super::{Paths, load_settings, save_settings};
@@ -461,7 +470,12 @@ mod tests {
         settings.set_channel(Channel::new("zcanary").expect("channel"));
         settings.set_install_dir(Some(PathBuf::from("D:/Ghoul")));
         settings.set_presence(true);
-        settings.set_appearance(Appearance::new(ThemePreference::Dark, Density::Comfortable));
+        settings.set_appearance(Appearance::new(
+            ThemePreference::Dark,
+            Density::Comfortable,
+            AccentPreference::Windows,
+            RailPreference::Collapsed,
+        ));
         save_settings(&path, &settings).expect("first save");
 
         let loaded = load_settings(&path);

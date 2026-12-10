@@ -4,7 +4,6 @@
   import { CONTEXT, type AppContext } from "../context";
   import Note from "../ui/Note.svelte";
   import Page from "../ui/Page.svelte";
-  import Select from "../ui/Select.svelte";
   import SettingGroup from "../ui/SettingGroup.svelte";
   import SettingRow from "../ui/SettingRow.svelte";
   import Switch from "../ui/Switch.svelte";
@@ -13,34 +12,6 @@
 
   const { app } = getContext<AppContext>(CONTEXT);
   const view = $derived(app.view!);
-
-  const themes = [
-    { value: "system", label: "Use system setting" },
-    { value: "light", label: "Light" },
-    { value: "dark", label: "Dark" },
-    { value: "high-contrast", label: "High contrast" },
-  ];
-  const densities = [
-    { value: "compact", label: "Compact" },
-    { value: "comfortable", label: "Comfortable" },
-  ];
-
-  function setTheme(value: string): void {
-    if (
-      value === "system" ||
-      value === "light" ||
-      value === "dark" ||
-      value === "high-contrast"
-    ) {
-      void app.update({ theme: value });
-    }
-  }
-
-  function setDensity(value: string): void {
-    if (value === "compact" || value === "comfortable") {
-      void app.update({ density: value });
-    }
-  }
 </script>
 
 <Page title="Startup" {animate}>
@@ -94,40 +65,6 @@
           labelId="setting-links-label"
           disabled={view.portable || app.linkSaving}
           onchange={(enabled) => void app.setLinks(enabled)}
-        />
-      </SettingRow>
-    </SettingGroup>
-
-    <SettingGroup title="Appearance">
-      <SettingRow
-        id="setting-theme"
-        icon="settings"
-        title="Theme"
-        description="Follow Windows until you choose a theme."
-        highlighted={app.highlightId === "setting-theme"}
-      >
-        <Select
-          options={themes}
-          value={view.theme}
-          labelId="setting-theme-label"
-          disabled={app.saving}
-          onchange={setTheme}
-        />
-      </SettingRow>
-
-      <SettingRow
-        id="setting-density"
-        icon="settings"
-        title="Density"
-        description="Row height for lists and settings."
-        highlighted={app.highlightId === "setting-density"}
-      >
-        <Select
-          options={densities}
-          value={view.density}
-          labelId="setting-density-label"
-          disabled={app.saving}
-          onchange={setDensity}
         />
       </SettingRow>
     </SettingGroup>

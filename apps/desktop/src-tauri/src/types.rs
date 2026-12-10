@@ -3,7 +3,7 @@
 //! The TypeScript bindings are generated from these types by `ts-rs`, so the
 //! IPC contract cannot drift.
 
-use ghoul_core::settings::{Density, ThemePreference};
+use ghoul_core::settings::{AccentPreference, Density, RailPreference, ThemePreference};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -49,8 +49,14 @@ pub(crate) struct AppView {
     /// The selected row density.
     #[ts(type = "\"compact\" | \"comfortable\"")]
     pub density: Density,
-    /// The Windows accent color, for example `#0078D4`.
+    /// The selected accent source.
+    #[ts(type = "\"ghoul\" | \"windows\"")]
+    pub accent_preference: AccentPreference,
+    /// The resolved accent color, for example `#63C7E8`.
     pub accent: String,
+    /// The navigation rail state.
+    #[ts(type = "\"expanded\" | \"collapsed\"")]
+    pub rail: RailPreference,
     /// Whether Mica is active for this window.
     pub mica: bool,
     /// The installed client.
@@ -189,6 +195,12 @@ pub(crate) struct SettingsInput {
     /// The selected row density.
     #[ts(type = "\"compact\" | \"comfortable\"")]
     pub density: Density,
+    /// The selected accent source.
+    #[ts(type = "\"ghoul\" | \"windows\"")]
+    pub accent: AccentPreference,
+    /// The navigation rail state.
+    #[ts(type = "\"expanded\" | \"collapsed\"")]
+    pub rail: RailPreference,
 }
 
 /// A step in the launch pipeline.

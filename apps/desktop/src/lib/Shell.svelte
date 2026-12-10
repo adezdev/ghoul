@@ -9,6 +9,7 @@
   import { openFolder, openLink, revealItem } from "./open";
   import { quit as quitApp } from "./ipc";
   import About from "./pages/About.svelte";
+  import Appearance from "./pages/Appearance.svelte";
   import Client from "./pages/Client.svelte";
   import Home from "./pages/Home.svelte";
   import Integrations from "./pages/Integrations.svelte";
@@ -27,6 +28,7 @@
     "home",
     "client",
     "integrations",
+    "appearance",
     "startup",
     "logs",
     "about",
@@ -207,6 +209,8 @@
           <Client animate={app.hasNavigated} />
         {:else if app.page === "integrations"}
           <Integrations animate={app.hasNavigated} />
+        {:else if app.page === "appearance"}
+          <Appearance animate={app.hasNavigated} />
         {:else if app.page === "startup"}
           <Startup animate={app.hasNavigated} />
         {:else if app.page === "logs"}

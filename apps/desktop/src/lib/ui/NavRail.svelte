@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Action, ActionId, PageId } from "../actions";
-  import Icon from "./Icon.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
   import NavItem from "./NavItem.svelte";
   import Tooltip from "./Tooltip.svelte";
 
@@ -18,7 +18,7 @@
     onnavigate: (page: PageId) => void;
   } = $props();
 
-  const items: { page: PageId; label: string; action: ActionId; icon: "home" | "client" | "integrations" | "startup" | "logs" }[] = [
+  const items: { page: PageId; label: string; action: ActionId; icon: IconName }[] = [
     { page: "home", label: "Home", action: "go-home", icon: "home" },
     { page: "client", label: "Client", action: "go-client", icon: "client" },
     {
@@ -26,6 +26,12 @@
       label: "Integrations",
       action: "go-integrations",
       icon: "integrations",
+    },
+    {
+      page: "appearance",
+      label: "Appearance",
+      action: "go-appearance",
+      icon: "appearance",
     },
     { page: "startup", label: "Startup", action: "go-startup", icon: "startup" },
     { page: "logs", label: "Logs", action: "go-logs", icon: "logs" },

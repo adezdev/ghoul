@@ -62,15 +62,29 @@ export const SETTINGS: SettingEntry[] = [
     id: "setting-theme",
     title: "Theme",
     description: "Follow Windows, or use Light, Dark or High contrast.",
-    page: "startup",
+    page: "appearance",
     keywords: ["appearance", "color", "dark", "light", "contrast", "mode"],
   },
   {
     id: "setting-density",
     title: "Density",
     description: "Compact or standard Fluent row heights.",
-    page: "startup",
+    page: "appearance",
     keywords: ["appearance", "rows", "compact", "comfortable", "spacing"],
+  },
+  {
+    id: "setting-accent",
+    title: "Accent",
+    description: "Use the Ghoul accent or follow the Windows accent.",
+    page: "appearance",
+    keywords: ["appearance", "color", "windows", "ghoul", "cyan"],
+  },
+  {
+    id: "setting-rail",
+    title: "Navigation rail",
+    description: "Show the rail labels or icons only.",
+    page: "appearance",
+    keywords: ["appearance", "sidebar", "collapsed", "expanded", "nav"],
   },
 ];
 
