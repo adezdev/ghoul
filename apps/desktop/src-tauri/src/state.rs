@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use directories::BaseDirs;
 use ghoul_activity::TailHandle;
@@ -18,6 +18,7 @@ use crate::client_files;
 use crate::mode::Mode;
 use crate::registration::Registry;
 use crate::types::{AppView, ClientView, SessionView, UpdateStatus, UpdateView};
+use crate::windows::Backdrop;
 
 /// An error from resolving, reading or writing application state.
 #[derive(Debug, thiserror::Error)]
@@ -98,6 +99,8 @@ pub(crate) struct LaunchRequest {
     pub(crate) repair: bool,
     /// Whether the client starts after the install.
     pub(crate) start: bool,
+    /// Where the launch shows its progress.
+    pub(crate) presentation: crate::launch::Presentation,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -122,7 +125,7 @@ pub(crate) struct AppState {
     pub(crate) tail: Mutex<Option<TailHandle>>,
     pub(crate) last_launch: Mutex<Option<LaunchRequest>>,
     pub(crate) cancel: Mutex<Option<Arc<AtomicBool>>>,
-    pub(crate) mica: AtomicBool,
+    backdrop: Mutex<Backdrop>,
     pub(crate) app_check_running: AtomicBool,
     pub(crate) client_check_running: AtomicBool,
     session: Mutex<Session>,
@@ -150,7 +153,7 @@ impl AppState {
             tail: Mutex::new(None),
             last_launch: Mutex::new(None),
             cancel: Mutex::new(None),
-            mica: AtomicBool::new(true),
+            backdrop: Mutex::new(Backdrop::Opaque),
             app_check_running: AtomicBool::new(false),
             client_check_running: AtomicBool::new(false),
             session: Mutex::new(Session::default()),
@@ -181,6 +184,21 @@ impl AppState {
         match self.settings.lock() {
             Ok(mut current) => *current = settings,
             Err(error) => tracing::warn!(%error, "settings lock is poisoned"),
+        }
+    }
+
+    /// Returns the applied window backdrop.
+    pub(crate) fn backdrop(&self) -> Backdrop {
+        self.backdrop
+            .lock()
+            .map_or(Backdrop::Opaque, |backdrop| *backdrop)
+    }
+
+    /// Records the applied window backdrop.
+    pub(crate) fn set_backdrop(&self, backdrop: Backdrop) {
+        match self.backdrop.lock() {
+            Ok(mut current) => *current = backdrop,
+            Err(error) => tracing::warn!(%error, "backdrop lock is poisoned"),
         }
     }
 
@@ -340,7 +358,8 @@ impl AppState {
             accent_preference: appearance.accent(),
             accent,
             rail: appearance.rail(),
-            mica: self.mica.load(Ordering::SeqCst),
+            backdrop: self.backdrop().as_str().to_string(),
+            mica: self.backdrop() != Backdrop::Opaque,
             client: ClientView {
                 installed_version: current.as_ref().map(|entry| entry.version.clone()),
                 installed_hash: current.map(|entry| entry.hash),

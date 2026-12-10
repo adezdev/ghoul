@@ -4,14 +4,16 @@ use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ghoul_core::LaunchUri;
 use ghoul_core::types::Channel;
 use ghoul_deploy::install::{
-    InstallError, InstallOptions, InstallProgress, InstallStage, Installer, Layout, ProgressSink,
+    InstallError, InstallOptions, InstallProgress, InstallStage, Installation, Installer, Layout,
+    ProgressSink,
 };
-use ghoul_deploy::{DeploymentSource, RobloxSource};
+use ghoul_deploy::source::ClientVersion;
+use ghoul_deploy::{DeploymentSource, RobloxSource, SourceError};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
@@ -19,6 +21,11 @@ use crate::client_files;
 use crate::state::{AppState, LaunchRequest, notify};
 use crate::types::{LaunchDone, LaunchFailure, LaunchProgress, LaunchStage};
 use crate::windows;
+
+/// How often a running install repeats its last progress snapshot.
+const HEARTBEAT: Duration = Duration::from_secs(10);
+/// Minimum time between two progress events at the same stage.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 
 /// An error from the install and launch pipeline.
 #[derive(Debug, thiserror::Error)]
@@ -31,8 +38,6 @@ enum LaunchError {
     Install(#[from] ghoul_deploy::InstallError),
     #[error("the client could not be started: {0}")]
     Start(#[from] ghoul_platform::PlatformError),
-    #[error("the launch window could not be shown: {0}")]
-    Window(#[from] tauri::Error),
     #[error("the installed client could not be removed: {0}")]
     Repair(std::io::Error),
     #[error("the launch was cancelled")]
@@ -43,11 +48,16 @@ impl LaunchError {
     fn message(&self) -> &'static str {
         match self {
             Self::Uri(_) => "The launch link is not valid.",
+            Self::Source(error) if stalled_source(error) => {
+                "The download stopped making progress. Check your network connection and try again."
+            }
+            Self::Install(error) if stalled_install(error) => {
+                "The download stopped making progress. Check your network connection and try again."
+            }
             Self::Source(_) | Self::Install(_) => {
                 "The client could not be installed. Check your network connection and try again."
             }
             Self::Start(_) => "The client was installed but could not start.",
-            Self::Window(_) => "The launch window could not be shown.",
             Self::Repair(_) => {
                 "The installed client could not be removed. Close Roblox and try again."
             }
@@ -56,21 +66,65 @@ impl LaunchError {
     }
 }
 
+fn stalled_source(error: &SourceError) -> bool {
+    matches!(error, SourceError::Stalled { .. })
+}
+
+fn stalled_install(error: &InstallError) -> bool {
+    match error {
+        InstallError::Source(source) => stalled_source(source),
+        InstallError::Download { source, .. } => source
+            .downcast_ref::<InstallError>()
+            .is_some_and(stalled_install),
+        _ => false,
+    }
+}
+
+/// Where a launch shows its progress.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Presentation {
+    /// A separate launch window, for game links and tray starts.
+    Splash,
+    /// The main window, for Install, Launch and Repair on the Home page.
+    MainWindow,
+}
+
 /// The details of a running launch.
 #[derive(Clone)]
 pub(crate) struct Request {
     uri: Option<String>,
     repair: bool,
     start: bool,
+    presentation: Presentation,
 }
 
 impl Request {
+    /// Builds a request that shows the launch window.
     pub(crate) fn new(uri: Option<String>, repair: bool, start: bool) -> Self {
-        Self { uri, repair, start }
+        Self {
+            uri,
+            repair,
+            start,
+            presentation: Presentation::Splash,
+        }
+    }
+
+    /// Builds a request from the main window controls.
+    pub(crate) fn in_app(repair: bool, start: bool) -> Self {
+        Self {
+            uri: None,
+            repair,
+            start,
+            presentation: Presentation::MainWindow,
+        }
     }
 }
 
-/// Starts a launch in the background and shows the launch window.
+/// Starts a launch in the background.
+///
+/// The calling thread never creates or shows a window. Tauri deadlocks when a
+/// synchronous command or an event handler builds a webview window on Windows,
+/// so the window and the pipeline run on other threads.
 pub(crate) fn start(app: AppHandle, request: Request) {
     let cancel = Arc::new(AtomicBool::new(false));
     let (settings, root) = {
@@ -88,27 +142,37 @@ pub(crate) fn start(app: AppHandle, request: Request) {
                 uri: request.uri.clone(),
                 repair: request.repair,
                 start: request.start,
+                presentation: request.presentation,
             });
         }
         (state.settings(), state.install_root())
     };
 
-    if let Err(error) = windows::show_splash(&app) {
-        app.state::<AppState>()
-            .launching
-            .store(false, Ordering::SeqCst);
-        tracing::error!(%error, "could not show the launch window");
-        emit_error(&app, "The launch window could not be shown.");
-        return;
-    }
+    tracing::info!(
+        presentation = ?request.presentation,
+        repair = request.repair,
+        start = request.start,
+        "launch: requested"
+    );
 
     let channel = settings.channel().clone();
     let ready = Arc::clone(&app.state::<AppState>().splash_ready);
     let ready_flag = Arc::clone(&app.state::<AppState>().splash_ready_flag);
     let task_cancel = Arc::clone(&cancel);
+    let presentation = request.presentation;
 
     let task: std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> =
         Box::pin(async move {
+            if !present(&app, presentation).await {
+                app.state::<AppState>()
+                    .launching
+                    .store(false, Ordering::SeqCst);
+                if let Ok(mut slot) = app.state::<AppState>().cancel.lock() {
+                    *slot = None;
+                }
+                emit_error(&app, "The launch window could not be shown.");
+                return;
+            }
             let result = run(
                 &app,
                 request.uri.as_deref(),
@@ -119,6 +183,7 @@ pub(crate) fn start(app: AppHandle, request: Request) {
                 task_cancel,
                 request.repair,
                 request.start,
+                presentation,
             )
             .await;
             let state = app.state::<AppState>();
@@ -129,6 +194,7 @@ pub(crate) fn start(app: AppHandle, request: Request) {
             match result {
                 Ok(()) => {}
                 Err(LaunchError::Cancelled) => {
+                    tracing::info!("launch: cancelled");
                     windows::destroy_splash(&app);
                     if let Err(error) = app.emit("launch:cancelled", ()) {
                         tracing::debug!(%error, "could not send the cancellation");
@@ -143,12 +209,43 @@ pub(crate) fn start(app: AppHandle, request: Request) {
     tauri::async_runtime::spawn(task);
 }
 
+async fn present(app: &AppHandle, presentation: Presentation) -> bool {
+    match presentation {
+        Presentation::Splash => {
+            let app = app.clone();
+            let shown = tauri::async_runtime::spawn_blocking(move || {
+                windows::show_splash(&app).map(|_| ())
+            })
+            .await;
+            match shown {
+                Ok(Ok(())) => true,
+                Ok(Err(error)) => {
+                    tracing::error!(%error, "could not show the launch window");
+                    false
+                }
+                Err(error) => {
+                    tracing::error!(%error, "the launch window task failed");
+                    false
+                }
+            }
+        }
+        Presentation::MainWindow => match windows::show_main(app) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(%error, "could not show the main window");
+                true
+            }
+        },
+    }
+}
+
 /// Stops the current launch at the next package boundary.
 pub(crate) fn cancel(app: &AppHandle) {
     let state = app.state::<AppState>();
     if let Ok(slot) = state.cancel.lock()
         && let Some(flag) = slot.as_ref()
     {
+        tracing::info!("launch: cancel requested");
         flag.store(true, Ordering::SeqCst);
     }
     windows::destroy_splash(app);
@@ -166,10 +263,9 @@ pub(crate) fn retry(app: AppHandle) {
         .ok()
         .and_then(|slot| slot.clone());
     if let Some(request) = request {
-        start(
-            app,
-            Request::new(request.uri, request.repair, request.start),
-        );
+        let mut next = Request::new(request.uri, request.repair, request.start);
+        next.presentation = request.presentation;
+        start(app, next);
     }
 }
 
@@ -184,6 +280,7 @@ async fn run(
     cancel: Arc<AtomicBool>,
     repair: bool,
     start_client: bool,
+    presentation: Presentation,
 ) -> Result<(), LaunchError> {
     let mut channel = default_channel;
     if let Some(text) = uri {
@@ -198,43 +295,39 @@ async fn run(
         }
     }
 
-    wait_ready(ready, ready_flag).await;
+    if presentation == Presentation::Splash {
+        wait_ready(ready, ready_flag).await;
+    }
     if cancel.load(Ordering::SeqCst) {
         return Err(LaunchError::Cancelled);
     }
 
     emit_resolving(app);
-    let source = RobloxSource::new()?;
-    let client = source.client_version(&channel).await?;
+    tracing::info!(
+        channel = channel.as_str(),
+        "launch: checking the client version"
+    );
+    let client = RobloxSource::new()?.client_version(&channel).await?;
+    tracing::info!(
+        version = client.version(),
+        upload = client.upload().as_str(),
+        "launch: client version known"
+    );
     if cancel.load(Ordering::SeqCst) {
         return Err(LaunchError::Cancelled);
     }
 
-    let layout = Layout::new(&root);
-    if repair {
-        let directory = layout.version_dir(client.upload());
-        match std::fs::remove_dir_all(&directory) {
-            Ok(()) => tracing::info!(path = %directory.display(), "removed the client for repair"),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(source) => return Err(LaunchError::Repair(source)),
-        }
-    }
-
-    let options = InstallOptions {
-        cancel: Some(Arc::clone(&cancel)),
-        ..InstallOptions::default()
-    };
-    let installer = Installer::with_options(source, layout, options);
-    let progress = WebProgress::new(app.clone());
-    let installation = match installer.ensure(&client, &progress).await {
-        Ok(installation) => installation,
-        Err(InstallError::Cancelled) => return Err(LaunchError::Cancelled),
-        Err(error) => return Err(LaunchError::Install(error)),
-    };
+    let installation = install_client(app, &client, root, repair, Arc::clone(&cancel)).await?;
     if cancel.load(Ordering::SeqCst) {
         return Err(LaunchError::Cancelled);
     }
     client_files::write_install_record(installation.path(), channel.as_str());
+    tracing::info!(
+        version = installation.client().version(),
+        reused = installation.reused(),
+        bytes = installation.bytes(),
+        "launch: install finished"
+    );
 
     let version = installation.client().version().to_string();
     let executable = installation.path().join("RobloxPlayerBeta.exe");
@@ -250,6 +343,7 @@ async fn run(
             },
         );
         let arguments: Vec<&OsStr> = uri.map(|text| vec![OsStr::new(text)]).unwrap_or_default();
+        tracing::info!(%version, path = %executable.display(), "launch: starting the client");
         let child = ghoul_platform::launch_client(&executable, &arguments)?;
         tracing::info!(%version, path = %executable.display(), "client started");
         {
@@ -269,9 +363,48 @@ async fn run(
     ) {
         tracing::warn!(%error, "could not send the launch result");
     }
-    tokio::time::sleep(Duration::from_millis(900)).await;
-    windows::destroy_splash(app);
+    if presentation == Presentation::Splash {
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        windows::destroy_splash(app);
+    }
     Ok(())
+}
+
+async fn install_client(
+    app: &AppHandle,
+    client: &ClientVersion,
+    root: PathBuf,
+    repair: bool,
+    cancel: Arc<AtomicBool>,
+) -> Result<Installation, LaunchError> {
+    let layout = Layout::new(&root);
+    if repair {
+        let directory = layout.version_dir(client.upload());
+        tracing::info!(path = %directory.display(), "launch: removing the client for repair");
+        match tokio::fs::remove_dir_all(&directory).await {
+            Ok(()) => tracing::info!(path = %directory.display(), "removed the client for repair"),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(source) => return Err(LaunchError::Repair(source)),
+        }
+    }
+
+    let options = InstallOptions {
+        cancel: Some(Arc::clone(&cancel)),
+        ..InstallOptions::default()
+    };
+    let installer = Installer::with_options(RobloxSource::new()?, layout, options);
+    let progress = WebProgress::new(app.clone());
+    let mut install = Box::pin(installer.ensure(client, &progress));
+    let result = loop {
+        tokio::select! {
+            finished = &mut install => break finished,
+            () = tokio::time::sleep(HEARTBEAT) => progress.heartbeat(),
+        }
+    };
+    result.map_err(|error| match error {
+        InstallError::Cancelled => LaunchError::Cancelled,
+        other => LaunchError::Install(other),
+    })
 }
 
 async fn wait_ready(ready: &Notify, flag: &AtomicBool) {
@@ -306,14 +439,25 @@ fn monitor(app: AppHandle, mut child: std::process::Child) {
 
 struct WebProgress {
     app: AppHandle,
-    last: Mutex<(Option<LaunchStage>, u8)>,
+    last: Mutex<Option<(LaunchProgress, Instant)>>,
 }
 
 impl WebProgress {
     fn new(app: AppHandle) -> Self {
         Self {
             app,
-            last: Mutex::new((None, 0)),
+            last: Mutex::new(None),
+        }
+    }
+
+    fn heartbeat(&self) {
+        let last = self
+            .last
+            .lock()
+            .ok()
+            .and_then(|state| state.as_ref().map(|(progress, _)| progress.clone()));
+        if let Some(progress) = last {
+            emit(&self.app, progress);
         }
     }
 }
@@ -325,25 +469,29 @@ impl ProgressSink for WebProgress {
             InstallStage::Finishing | InstallStage::Done => LaunchStage::Finishing,
             _ => LaunchStage::Downloading,
         };
-        let percent = progress.percent();
-        let Ok(mut last) = self.last.lock() else {
-            tracing::warn!("install progress lock is poisoned");
-            return;
+        let next = LaunchProgress {
+            stage,
+            percent: progress.percent(),
+            downloaded: progress.downloaded_bytes(),
+            total: progress.total_bytes(),
         };
-        if last.0 == Some(stage) && percent < last.1.saturating_add(5) {
-            return;
+        let now = Instant::now();
+        {
+            let Ok(last) = self.last.lock() else {
+                tracing::warn!("install progress lock is poisoned");
+                return;
+            };
+            if let Some((previous, emitted_at)) = last.as_ref()
+                && previous.stage == next.stage
+                && now.duration_since(*emitted_at) < PROGRESS_INTERVAL
+            {
+                return;
+            }
         }
-        *last = (Some(stage), percent);
-        drop(last);
-        emit(
-            &self.app,
-            LaunchProgress {
-                stage,
-                percent,
-                downloaded: progress.downloaded_bytes(),
-                total: progress.total_bytes(),
-            },
-        );
+        if let Ok(mut state) = self.last.lock() {
+            *state = Some((next.clone(), now));
+        }
+        emit(&self.app, next);
     }
 }
 

@@ -195,8 +195,12 @@ export function applyAppearance(view: AppView): ResolvedTheme {
   const root = document.documentElement;
   root.dataset.theme = theme;
   root.dataset.density = view.density;
-  root.dataset.material =
-    view.mica && theme !== "high-contrast" ? "mica" : "solid";
+  const backdrop =
+    theme === "high-contrast" || view.backdrop === "opaque"
+      ? "opaque"
+      : view.backdrop;
+  root.dataset.backdrop = backdrop;
+  root.dataset.material = backdrop === "opaque" ? "solid" : "mica";
   applyAccent(view.accent || GHOST_ACCENT, theme);
   return theme;
 }

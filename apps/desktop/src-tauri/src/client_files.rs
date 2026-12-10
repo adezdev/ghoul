@@ -227,8 +227,24 @@ fn newest_log(directory: &Path) -> Option<PathBuf> {
     newest.map(|(_, path)| path)
 }
 
+fn open_shared(path: &Path) -> std::io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const FILE_SHARE_READ: u32 = 0x1;
+        const FILE_SHARE_WRITE: u32 = 0x2;
+        const FILE_SHARE_DELETE: u32 = 0x4;
+        // The logger keeps the file open for append. Reading must never wait
+        // for it or block the install worker.
+        options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE);
+    }
+    options.open(path)
+}
+
 fn read_tail(path: &Path) -> std::io::Result<(Vec<String>, bool)> {
-    let mut file = fs::File::open(path)?;
+    let mut file = open_shared(path)?;
     let length = file.metadata()?.len();
     let mut truncated = length > LOG_READ_BYTES;
     let start = length.saturating_sub(LOG_READ_BYTES);
@@ -272,6 +288,9 @@ mod tests {
         current_install, read_current_log, remove_old_versions, remove_version, scan_versions,
         write_install_record,
     };
+    use std::io::Write as _;
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     fn install(root: &std::path::Path, hash: &str, version: &str) {
         let directory = root.join("Versions").join(hash);
@@ -338,5 +357,44 @@ mod tests {
         let view = read_current_log(temp.path());
         assert!(view.lines.is_empty());
         assert!(view.path.is_empty());
+    }
+
+    #[test]
+    fn reads_while_a_writer_holds_the_log_open() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let path = temp.path().join("ghoul.log.2026-12-10");
+        let mut writer = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .expect("log writer");
+        writeln!(writer, "install: package download started").expect("write");
+        writer.flush().expect("flush");
+
+        let directory = temp.path().to_path_buf();
+        let (sender, receiver) = mpsc::channel();
+        let reader = std::thread::spawn(move || {
+            sender
+                .send(read_current_log(&directory))
+                .expect("send log view");
+        });
+        let view = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("log read returns while the install worker holds the file");
+        reader.join().expect("reader thread");
+        assert!(
+            view.lines
+                .iter()
+                .any(|line| line.contains("package download started"))
+        );
+
+        writeln!(writer, "install: complete").expect("write");
+        writer.flush().expect("flush");
+        let view = read_current_log(temp.path());
+        assert!(
+            view.lines
+                .iter()
+                .any(|line| line.contains("install: complete"))
+        );
     }
 }

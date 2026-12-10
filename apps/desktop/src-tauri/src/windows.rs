@@ -1,7 +1,5 @@
 //! Main window, launch window and tray icon.
 
-use std::sync::atomic::Ordering;
-
 use ghoul_core::settings::ThemePreference;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -83,11 +81,7 @@ pub(crate) fn install_tray(app: &AppHandle) -> tauri::Result<()> {
         .tooltip("Ghoul")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => {
-                if let Err(error) = show_main(app) {
-                    tracing::warn!(%error, "could not open the home window");
-                }
-            }
+            "open" => open_main(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -97,9 +91,8 @@ pub(crate) fn install_tray(app: &AppHandle) -> tauri::Result<()> {
                 button_state: MouseButtonState::Up,
                 ..
             } = event
-                && let Err(error) = show_main(tray.app_handle())
             {
-                tracing::warn!(%error, "could not open the home window");
+                open_main(tray.app_handle());
             }
         });
 
@@ -110,7 +103,39 @@ pub(crate) fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Applies Mica or a solid fallback to every open window.
+/// The backdrop applied to the windows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Backdrop {
+    /// Windows 11 Mica samples the desktop wallpaper.
+    Mica,
+    /// Acrylic is the fallback when Mica is unavailable.
+    Acrylic,
+    /// A solid surface, used when both materials fail or in High contrast.
+    Opaque,
+}
+
+impl Backdrop {
+    /// Returns the name used in logs and the webview.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Mica => "mica",
+            Self::Acrylic => "acrylic",
+            Self::Opaque => "opaque",
+        }
+    }
+}
+
+/// Opens the home window from an event handler, off the event loop thread.
+fn open_main(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = show_main(&app) {
+            tracing::warn!(%error, "could not open the home window");
+        }
+    });
+}
+
+/// Applies Mica, Acrylic or a solid fallback to every open window.
 pub(crate) fn apply_material(app: &AppHandle) {
     let state = app.state::<AppState>();
     let preference = state.settings().appearance().theme();
@@ -119,29 +144,51 @@ pub(crate) fn apply_material(app: &AppHandle) {
         ThemePreference::Light => false,
         ThemePreference::Dark | ThemePreference::HighContrast => true,
     };
-    let mut active = false;
+    let labels = ["main", "splash"];
+    let mut reported = None;
     if preference != ThemePreference::HighContrast {
-        for label in ["main", "splash"] {
-            if let Some(window) = app.get_webview_window(label) {
-                active |= apply_mica(&window, dark);
+        for label in labels {
+            let Some(window) = app.get_webview_window(label) else {
+                continue;
+            };
+            let backdrop = apply_backdrop(&window, dark);
+            if label == "main" || reported.is_none() {
+                reported = Some(backdrop);
             }
         }
     }
-    state.mica.store(active, Ordering::SeqCst);
+    let backdrop = reported.unwrap_or(Backdrop::Opaque);
+    state.set_backdrop(backdrop);
+    if reported.is_some() {
+        tracing::info!(
+            backdrop = backdrop.as_str(),
+            dark,
+            "window backdrop applied"
+        );
+    }
 }
 
 #[cfg(windows)]
-fn apply_mica(window: &WebviewWindow, dark: bool) -> bool {
+fn apply_backdrop(window: &WebviewWindow, dark: bool) -> Backdrop {
     match window_vibrancy::apply_mica(window, Some(dark)) {
-        Ok(()) => true,
-        Err(error) => {
-            tracing::debug!(%error, "Mica is not available");
-            false
+        Ok(()) => Backdrop::Mica,
+        Err(mica_error) => {
+            tracing::warn!(%mica_error, "Mica could not be applied; trying Acrylic");
+            match window_vibrancy::apply_acrylic(window, Some((18, 18, 18, 125))) {
+                Ok(()) => Backdrop::Acrylic,
+                Err(acrylic_error) => {
+                    tracing::warn!(
+                        %acrylic_error,
+                        "Acrylic could not be applied; using an opaque background"
+                    );
+                    Backdrop::Opaque
+                }
+            }
         }
     }
 }
 
 #[cfg(not(windows))]
-fn apply_mica(_window: &WebviewWindow, _dark: bool) -> bool {
-    false
+fn apply_backdrop(_window: &WebviewWindow, _dark: bool) -> Backdrop {
+    Backdrop::Opaque
 }

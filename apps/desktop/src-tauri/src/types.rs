@@ -57,6 +57,8 @@ pub(crate) struct AppView {
     /// The navigation rail state.
     #[ts(type = "\"expanded\" | \"collapsed\"")]
     pub rail: RailPreference,
+    /// The applied window backdrop: `mica`, `acrylic` or `opaque`.
+    pub backdrop: String,
     /// Whether Mica is active for this window.
     pub mica: bool,
     /// The installed client.
