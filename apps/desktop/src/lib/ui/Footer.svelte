@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Action, ActionId } from "../actions";
   import type { AppStore } from "../app.svelte";
+  import Button from "./Button.svelte";
   import type { IconName } from "./Icon.svelte";
   import SplitButton from "./SplitButton.svelte";
   import StatusItem from "./StatusItem.svelte";
@@ -16,9 +17,11 @@
   const view = $derived(app.view);
   const clientState = $derived(
     app.launching
-      ? app.progress?.stage === "starting"
-        ? "Starting"
-        : "Updating"
+      ? app.stalled
+        ? "No progress"
+        : app.progress?.stage === "starting"
+          ? "Starting"
+          : "Updating"
       : view?.session.running
         ? "Running"
         : "Idle",
@@ -107,21 +110,25 @@
     </div>
 
     <div class="launch">
-      <SplitButton
-        label={launchLabel}
-        icon={launchIcon}
-        shortcut={actions.launch.shortcut}
-        disabled={!actions.launch.enabled()}
-        onprimary={() => actions.launch.run()}
-        options={[
-          {
-            id: "repair-launch",
-            label: actions["repair-launch"].title,
-            run: () => actions["repair-launch"].run(),
-            disabled: !actions["repair-launch"].enabled(),
-          },
-        ]}
-      />
+      {#if app.launching}
+        <Button icon="close" onclick={() => void app.cancel()}>Cancel</Button>
+      {:else}
+        <SplitButton
+          label={launchLabel}
+          icon={launchIcon}
+          shortcut={actions.launch.shortcut}
+          disabled={!actions.launch.enabled()}
+          onprimary={() => actions.launch.run()}
+          options={[
+            {
+              id: "repair-launch",
+              label: actions["repair-launch"].title,
+              run: () => actions["repair-launch"].run(),
+              disabled: !actions["repair-launch"].enabled(),
+            },
+          ]}
+        />
+      {/if}
     </div>
   </footer>
 {/if}

@@ -32,6 +32,9 @@ import { refreshMaterial } from "./ipc";
 
 export type SettingsPatch = Partial<SettingsInput>;
 
+// How long an install may run without new bytes before the UI asks for a cancel.
+export const STALL_AFTER_MS = 30_000;
+
 export class AppStore {
   view = $state<AppView | null>(null);
   booting = $state(true);
@@ -52,6 +55,7 @@ export class AppStore {
   logLoading = $state(false);
   logError = $state<string | null>(null);
   launching = $state(false);
+  stalled = $state(false);
   progress = $state<LaunchProgress | null>(null);
   launchFailure = $state<string | null>(null);
   throughput = $state<number[]>([]);
@@ -60,7 +64,9 @@ export class AppStore {
   private unlisteners: UnlistenFn[] = [];
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private highlightTimer: ReturnType<typeof setTimeout> | undefined;
-  private progressTimer: ReturnType<typeof setTimeout> | undefined;
+  private watchdogTimer: ReturnType<typeof setInterval> | undefined;
+  private lastProgressAt: number | null = null;
+  private progressKey = "";
   private lastSample: { bytes: number; at: number } | null = null;
 
   get installed(): boolean {
@@ -123,7 +129,7 @@ export class AppStore {
     this.unlisteners = [];
     clearTimeout(this.noticeTimer);
     clearTimeout(this.highlightTimer);
-    clearTimeout(this.progressTimer);
+    this.stopWatchdog();
   }
 
   private async bindEvents(): Promise<void> {
@@ -143,15 +149,23 @@ export class AppStore {
       this.launchFailure = null;
       this.progress = progress;
       this.sampleThroughput(progress);
+      const key = `${progress.stage}:${progress.downloaded}:${progress.total}`;
+      if (key !== this.progressKey) {
+        this.progressKey = key;
+        this.lastProgressAt = Date.now();
+        this.stalled = false;
+      }
     });
     await on<LaunchFailure>("launch:error", (failure) => {
       this.launching = false;
       this.launchFailure = failure.message;
       this.progress = null;
+      this.stopWatchdog();
     });
     await on<LaunchDone>("launch:done", (done) => {
       this.launching = false;
       this.progress = null;
+      this.stopWatchdog();
       if (!done.started) {
         this.showNotice(`Client ${done.version} is ready.`);
       }
@@ -162,6 +176,7 @@ export class AppStore {
       this.progress = null;
       this.throughput = [];
       this.lastSample = null;
+      this.stopWatchdog();
     });
     await on<string>("navigate", (page) => {
       if (isPage(page)) {
@@ -354,17 +369,25 @@ export class AppStore {
     this.launching = true;
     this.launchFailure = null;
     this.progress = null;
+    this.stalled = false;
+    this.progressKey = "";
     this.throughput = [];
     this.lastSample = null;
+    this.startWatchdog();
     try {
       await playClient(repair, startClient);
     } catch (cause) {
       this.launching = false;
+      this.progress = null;
+      this.stopWatchdog();
       this.launchFailure = errorMessage(cause, "The launch could not start.");
     }
   }
 
   async cancel(): Promise<void> {
+    if (!this.launching) {
+      return;
+    }
     try {
       await cancelLaunch();
     } catch (cause) {
@@ -436,11 +459,14 @@ export class AppStore {
     if (progress.stage !== "downloading" || progress.downloaded <= 0) {
       return;
     }
+    if (this.lastSample && this.lastSample.bytes === progress.downloaded) {
+      return;
+    }
     const now = Date.now();
     if (this.lastSample) {
       const seconds = (now - this.lastSample.at) / 1000;
       const bytes = progress.downloaded - this.lastSample.bytes;
-      if (seconds > 0 && bytes >= 0) {
+      if (seconds > 0 && bytes > 0) {
         this.throughput = [
           ...this.throughput.slice(-23),
           bytes / seconds,
@@ -448,6 +474,24 @@ export class AppStore {
       }
     }
     this.lastSample = { bytes: progress.downloaded, at: now };
+  }
+
+  private startWatchdog(): void {
+    this.stopWatchdog();
+    this.lastProgressAt = Date.now();
+    this.watchdogTimer = setInterval(() => {
+      if (!this.launching) {
+        return;
+      }
+      const last = this.lastProgressAt ?? Date.now();
+      this.stalled = Date.now() - last >= STALL_AFTER_MS;
+    }, 1000);
+  }
+
+  private stopWatchdog(): void {
+    clearInterval(this.watchdogTimer);
+    this.watchdogTimer = undefined;
+    this.stalled = false;
   }
 }
 

@@ -58,6 +58,7 @@ export function demoView(): AppView {
     accentPreference: "ghoul",
     accent: "#63C7E8",
     rail: "expanded",
+    backdrop: "mica",
     mica: true,
     client: empty
       ? { installedVersion: null, installedHash: null }

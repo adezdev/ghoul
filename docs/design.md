@@ -4,7 +4,7 @@ The shell is Windows 11: Mica, a title bar, a collapsible navigation rail, a pag
 
 ## Material and color
 
-The window uses Mica through `window-vibrancy`. The webview and body are transparent. Page surfaces are translucent fills over Mica. When Mica is unavailable, `data-material="solid"` renders the same tokens as opaque surfaces. High contrast always uses solid system colors.
+The window uses Mica through `window-vibrancy`. The webview and body are transparent. Page surfaces are translucent fills over Mica. Acrylic is tried when Mica fails, and the solid tokens are used when both fail. The applied backdrop is `mica`, `acrylic` or `opaque`; it is logged and shown on the About page. The root attribute is `data-backdrop`. High contrast always uses solid system colors.
 
 Values below are the implemented tokens in `apps/desktop/src/app.css`; color values come from the WinUI theme resources in `Common_themeresources_any.xaml`.
 
@@ -73,7 +73,7 @@ Icons are Fluent System Icons at 14 to 16px in controls and 20px in settings row
 
 | Page | Shortcut | Content and command bar |
 | --- | --- | --- |
-| Home | `Ctrl+1` | Install state, update state, game links, install location, and the live session timer or in-place update progress with throughput and sparkline. Actions: Launch client, Check for updates, Repair client. |
+| Home | `Ctrl+1` | Install state, update state, game links, install location, and the live session timer or in-place update progress with throughput and sparkline. Actions: Launch client while a client exists, Check for updates, Repair client. |
 | Client | `Ctrl+2` or `Ctrl+,` | Channel, install location with Browse and an inline confirm, the installed versions table (version, channel, size, installed, remove) and total size. Actions: Repair client, Remove old versions, Open install folder. |
 | Integrations | `Ctrl+3` | Discord presence and game activity. Action: Open Discord activity settings. |
 | Appearance | `Ctrl+4` | Theme, density, accent and the navigation rail state. No command bar. |
@@ -83,9 +83,13 @@ Icons are Fluent System Icons at 14 to 16px in controls and 20px in settings row
 
 No page has a save bar. Every control saves immediately and the view refreshes from the returned application state. Only the install location asks for confirmation, inline.
 
+## Install progress
+
+Install, Launch and Repair from the main window show their progress there: the footer button becomes Cancel, and Home shows a progress bar, bytes done of the total, throughput, a speed sparkline and its own Cancel button. A finish refreshes the Installed row. The install pipeline repeats its last snapshot every 10 seconds so the window never looks dead. When the downloaded size has not changed for 30 seconds the UI shows "No progress for 30 s" and keeps Cancel available. A rejected IPC command always shows an error state. Every network request has a connect timeout and a 30 second stall timeout; a stalled download fails with a clear message and Retry.
+
 ## Splash
 
-The launch window is fixed at 420 by 244 and never resizes between states. It shows the ghost mark, one status line, a 3px Fluent progress bar and a Cancel button. Determinate progress eases; resolving uses the indeterminate animation. A failure replaces the status with "Launch failed", a short cause, Retry and View log. A finished install shows the version and Starting Roblox, or Client ready for a repair without launch. The window fades in once. It applies the saved or system theme and follows system theme changes.
+The launch window is fixed at 420 by 244 and never resizes between states. It appears for `roblox-player:` launches and for launches from the tray. Install, Launch and Repair started in the main window do not show it; their progress stays on Home. It shows the ghost mark, one status line, a 3px Fluent progress bar and a Cancel button. Determinate progress eases; resolving uses the indeterminate animation. A failure replaces the status with "Launch failed", a short cause, Retry and View log. A finished install shows the version and Starting Roblox, or Client ready for a repair without launch. The window fades in once. It applies the saved or system theme and follows system theme changes.
 
 ## Components
 

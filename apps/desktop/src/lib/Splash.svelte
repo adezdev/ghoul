@@ -30,6 +30,10 @@
   let failure = $state<string | null>(null);
   let done = $state<LaunchDone | null>(null);
   let cancelling = $state(false);
+  let stalled = $state(false);
+  let lastKey = "";
+  let lastProgressAt = Date.now();
+  let watchdog: ReturnType<typeof setInterval> | undefined;
 
   const status = $derived.by(() => {
     if (failure) {
@@ -37,6 +41,9 @@
     }
     if (done) {
       return done.started ? "Starting Roblox" : "Client ready";
+    }
+    if (stalled) {
+      return "No progress for 30 s";
     }
     if (!progress) {
       return "Preparing";
@@ -66,6 +73,11 @@
   const unlisten: UnlistenFn[] = [];
 
   onMount(() => {
+    watchdog = setInterval(() => {
+      if (!failure && !done && Date.now() - lastProgressAt >= 30_000) {
+        stalled = true;
+      }
+    }, 1000);
     if (!isTauri()) {
       if (import.meta.env.DEV) {
         void import("./demo").then((demo) => {
@@ -94,6 +106,12 @@
       unlisten.push(
         await listen<LaunchProgress>("launch:progress", (event) => {
           progress = event.payload;
+          const key = `${event.payload.stage}:${event.payload.downloaded}:${event.payload.total}`;
+          if (key !== lastKey) {
+            lastKey = key;
+            lastProgressAt = Date.now();
+            stalled = false;
+          }
         }),
       );
       unlisten.push(
@@ -139,6 +157,7 @@
 
   onDestroy(() => {
     disposing = true;
+    clearInterval(watchdog);
     for (const stop of unlisten) {
       stop();
     }

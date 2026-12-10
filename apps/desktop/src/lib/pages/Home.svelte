@@ -15,7 +15,12 @@
   const view = $derived(app.view!);
   const session = $derived(view.session);
   const progress = $derived(app.progress);
-  const commands = [actions.launch, actions["check-updates"], actions.repair];
+  const installed = $derived(view.client.installedVersion);
+  const commands = $derived(
+    installed
+      ? [actions.launch, actions["check-updates"], actions.repair]
+      : [actions["check-updates"], actions.repair],
+  );
 
   let now = $state(Date.now());
 
@@ -29,7 +34,7 @@
 
   const statusLine = $derived.by(() => {
     if (!progress) {
-      return "";
+      return "Starting install";
     }
     switch (progress.stage) {
       case "resolving":
@@ -46,7 +51,6 @@
   });
 
   const speed = $derived(app.throughput.at(-1) ?? 0);
-  const installed = $derived(view.client.installedVersion);
   const update = $derived(view.update);
   const checked = $derived.by(() => {
     if (update.checkedAt) {
@@ -85,11 +89,13 @@
 
 <Page title="Home" actions={commands} {animate}>
   <div class="stack">
-    {#if progress}
+    {#if app.launching}
       <section class="progress-panel" aria-label="Launch progress">
         <div class="progress-head">
-          <span class="progress-title">{statusLine}</span>
-          {#if progress.stage === "downloading" || progress.stage === "finishing"}
+          <span class="progress-title">
+            {app.stalled ? "No progress for 30 s" : statusLine}
+          </span>
+          {#if progress && (progress.stage === "downloading" || progress.stage === "finishing")}
             <span class="muted mono">
               {formatSpeed(speed)}
               {#if progress.total > 0}
@@ -99,8 +105,8 @@
           {/if}
         </div>
         <ProgressBar
-          value={progress.percent}
-          indeterminate={progress.stage === "resolving"}
+          value={progress?.percent ?? 0}
+          indeterminate={!progress || progress.stage === "resolving"}
           label="Launch progress"
         />
         {#if app.throughput.length > 1}
@@ -108,6 +114,16 @@
             <Sparkline values={app.throughput} label="Download speed over time" />
           </div>
         {/if}
+        <div class="progress-actions">
+          <Button
+            size="small"
+            variant={app.stalled ? "primary" : "standard"}
+            icon="close"
+            onclick={() => void app.cancel()}
+          >
+            Cancel
+          </Button>
+        </div>
       </section>
     {:else if app.launchFailure}
       <div class="failure" role="alert">
@@ -249,6 +265,11 @@
   }
 
   .spark {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .progress-actions {
     display: flex;
     justify-content: flex-end;
   }
