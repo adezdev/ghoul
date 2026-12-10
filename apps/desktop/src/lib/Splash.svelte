@@ -10,6 +10,7 @@
     LaunchProgress,
   } from "./bindings";
   import { errorMessage } from "./errors";
+  import { formatBytes, formatSpeed } from "./format";
   import {
     appView,
     cancelLaunch,
@@ -31,8 +32,10 @@
   let done = $state<LaunchDone | null>(null);
   let cancelling = $state(false);
   let stalled = $state(false);
+  let speed = $state(0);
   let lastKey = "";
   let lastProgressAt = Date.now();
+  let lastSample: { bytes: number; at: number } | null = null;
   let watchdog: ReturnType<typeof setInterval> | undefined;
 
   const status = $derived.by(() => {
@@ -62,6 +65,29 @@
     }
   });
 
+  const detail = $derived.by(() => {
+    if (failure) {
+      return "";
+    }
+    if (done) {
+      return `Version ${done.version}`;
+    }
+    const parts: string[] = [];
+    const version = appearance?.update.version;
+    if (version) {
+      parts.push(`Version ${version}`);
+    }
+    if (progress && progress.total > 0) {
+      parts.push(
+        `${formatBytes(progress.downloaded)} of ${formatBytes(progress.total)}`,
+      );
+      if (speed > 0) {
+        parts.push(formatSpeed(speed));
+      }
+    }
+    return parts.join(" \u00b7 ");
+  });
+
   const barValue = $derived(
     done ? 100 : failure ? 0 : (progress?.percent ?? 0),
   );
@@ -73,6 +99,22 @@
   const unlisten: UnlistenFn[] = [];
 
   onMount(() => {
+    if (__GHOUL_FIXTURE__) {
+      void import("./fixture").then((fixture) => {
+        const state = fixture.splashFixture();
+        if (!state) {
+          return;
+        }
+        appearance = state.view;
+        applyAppearance(state.view);
+        progress = state.progress;
+        failure = state.failure;
+        done = state.done;
+        speed = state.speed;
+      });
+      return;
+    }
+
     watchdog = setInterval(() => {
       if (!failure && !done && Date.now() - lastProgressAt >= 30_000) {
         stalled = true;
@@ -111,6 +153,20 @@
             lastKey = key;
             lastProgressAt = Date.now();
             stalled = false;
+          }
+          if (event.payload.downloaded > 0) {
+            if (lastSample && lastSample.bytes === event.payload.downloaded) {
+              return;
+            }
+            const now = Date.now();
+            if (lastSample) {
+              const seconds = (now - lastSample.at) / 1000;
+              if (seconds > 0) {
+                speed =
+                  (event.payload.downloaded - lastSample.bytes) / seconds;
+              }
+            }
+            lastSample = { bytes: event.payload.downloaded, at: now };
           }
         }),
       );
@@ -206,31 +262,37 @@
       <h1>{status}</h1>
     </div>
 
-    <ProgressBar
-      value={barValue}
-      {indeterminate}
-      label="Launch progress"
-    />
+    <div class="meter">
+      {#if !failure}
+        <ProgressBar
+          value={barValue}
+          {indeterminate}
+          label="Launch progress"
+        />
+      {/if}
+    </div>
 
-    {#if failure}
-      <p class="cause" role="alert">{failure}</p>
-      <div class="actions">
+    <div class="message">
+      {#if failure}
+        <p class="cause" role="alert">{failure}</p>
+      {:else}
+        <p class="detail">{detail}</p>
+      {/if}
+    </div>
+
+    <div class="actions">
+      {#if failure}
         <Button variant="primary" size="small" onclick={() => void retry()}>
           Retry
         </Button>
         <Button variant="subtle" size="small" onclick={viewLog}>
           View log
         </Button>
-      </div>
-    {:else if done}
-      <p class="cause">Version {done.version}</p>
-      <div class="actions">
+      {:else if done}
         <Button variant="subtle" size="small" onclick={() => void closeWindow()}>
           Close
         </Button>
-      </div>
-    {:else}
-      <div class="actions">
+      {:else}
         <Button
           size="small"
           disabled={cancelling}
@@ -238,8 +300,8 @@
         >
           {cancelling ? "Cancelling" : "Cancel"}
         </Button>
-      </div>
-    {/if}
+      {/if}
+    </div>
   </main>
 </div>
 
@@ -253,14 +315,16 @@
     min-height: 0;
     flex: 1;
     flex-direction: column;
-    padding: var(--space-3) var(--space-5) var(--space-4);
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-5) var(--space-4);
   }
 
   .head {
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--space-1);
   }
 
   .mark {
@@ -277,9 +341,27 @@
     line-height: var(--text-body-line);
   }
 
+  .meter {
+    min-height: 3px;
+  }
+
+  .message {
+    min-height: 32px;
+  }
+
+  .detail {
+    margin: 0;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: var(--text-caption-size);
+    line-height: var(--text-caption-line);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .cause {
     display: -webkit-box;
-    margin: var(--space-2) 0 0;
+    margin: 0;
     overflow: hidden;
     color: var(--text-secondary);
     font-size: var(--text-caption-size);
@@ -292,7 +374,6 @@
 
   .actions {
     display: flex;
-    margin-top: auto;
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-2);
