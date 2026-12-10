@@ -67,14 +67,18 @@ fn init_console() {
         .ok();
 }
 
-fn filter() -> tracing_subscriber::EnvFilter {
-    let default = if cfg!(debug_assertions) {
+fn default_filter() -> String {
+    let base = if cfg!(debug_assertions) {
         "debug"
     } else {
         "info"
     };
+    format!("{base},hyper_util=warn,hyper=warn,reqwest=warn,tauri::manager=warn")
+}
+
+fn filter() -> tracing_subscriber::EnvFilter {
     tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default))
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_filter()))
 }
 
 fn remove_old_logs(directory: &Path) {
@@ -274,4 +278,25 @@ fn run_gui(initial: Option<String>, paths: Paths, mode: Mode, name: &str) -> Res
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn default_filter_quiets_dependency_noise() {
+        let filter = super::default_filter();
+        for target in [
+            "hyper_util=warn",
+            "hyper=warn",
+            "reqwest=warn",
+            "tauri::manager=warn",
+        ] {
+            assert!(filter.contains(target), "{filter} is missing {target}");
+        }
+        assert!(filter.starts_with(if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "info"
+        }));
+    }
 }
