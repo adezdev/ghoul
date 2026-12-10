@@ -202,6 +202,12 @@ fails the gate. A tag seen for the first time is recorded as a baseline.
 The rule is that tags are never moved after they are pushed. To fix a bad
 release, cut a new version.
 
+Pushing is a separate step that needs an explicit request from the owner in
+the current task. A push never uses `--force`, never deletes or moves a tag
+that exists on the remote, and never deletes a remote branch. Remote tags are
+immutable: a tag that is already on the remote is never moved to another
+commit.
+
 ## Settings
 
 The settings window edits the versioned TOML file through the desktop state.

@@ -200,8 +200,10 @@ Behavior that was not observed is reported as unverified.
 
 ## Never do
 
-- Push, add a remote, open a PR, or touch CI secrets. Releases and tags stay
-  local unless the user asks.
+- Push, add a remote, open a PR, or touch CI secrets unless the owner asks for
+  it in the current task. Never force push. Never delete or move a tag that
+  exists on the remote: remote tags are immutable. Releases and tags stay
+  local unless the owner asks.
 - Amend or rewrite published history, or move, delete or re-create a release
   tag after it is pushed.
 - Add attribution: `Co-authored-by`, `Signed-off-by`, "Generated with", tool
