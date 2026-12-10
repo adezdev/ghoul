@@ -34,7 +34,7 @@
     height: 3px;
     overflow: hidden;
     border-radius: var(--radius-control);
-    background: var(--stroke-control);
+    background: var(--surface-track);
   }
 
   .bar {
