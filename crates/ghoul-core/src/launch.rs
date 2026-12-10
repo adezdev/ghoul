@@ -337,6 +337,23 @@ mod tests {
         assert!(LaunchUri::parse("ROBLOX-PLAYER:1+launchmode:play").is_ok());
     }
 
+    /// A recorded game link. The ticket value and the place are made up.
+    const RECORDED_PLAY_LINK: &str = "roblox-player:1+launchmode:play+gameinfo:GHOULTESTTICKET0000+launchtime:1765339200123+placelauncherurl:https%3A%2F%2Fassetgame.roblox.com%2Fgame%2Fplacelauncher.ashx%3FplaceId%3D920587237+robloxLocale:en_us+gameLocale:en_us+channel:LIVE";
+
+    /// A recorded link that opens the client with no game. It carries no
+    /// ticket and keeps the case of the launch mode.
+    const RECORDED_APP_LINK: &str =
+        "roblox-player:1+launchmode:App+robloxLocale:en_us+gameLocale:en_us";
+
+    #[test]
+    fn recorded_links_reach_the_client_unchanged() {
+        for recorded in [RECORDED_PLAY_LINK, RECORDED_APP_LINK] {
+            let link = LaunchUri::parse(recorded).expect("the recorded link parses");
+            let arguments = client_arguments(Some(&link));
+            assert_eq!(arguments, vec![OsString::from(recorded)]);
+        }
+    }
+
     #[test]
     fn a_launch_without_a_game_opens_the_home_experience() {
         assert_eq!(client_arguments(None), vec![OsString::from(APP_LAUNCH_URI)]);

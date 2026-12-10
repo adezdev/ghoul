@@ -538,3 +538,78 @@ fn emit_error(app: &AppHandle, message: &str) {
         tracing::warn!(%error, "could not send the launch error");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use ghoul_core::LaunchUri;
+    use tracing_subscriber::fmt::MakeWriter;
+
+    /// A recorded game link. The ticket value and the place are made up.
+    const RECORDED_LINK: &str = "roblox-player:1+launchmode:play+gameinfo:GHOULTESTTICKET0000+launchtime:1765339200123+placelauncherurl:https%3A%2F%2Fassetgame.roblox.com%2Fgame%2Fplacelauncher.ashx%3FplaceId%3D920587237+robloxLocale:en_us";
+    const TICKET: &str = "GHOULTESTTICKET0000";
+
+    /// A log writer that keeps every byte in memory.
+    #[derive(Clone, Default)]
+    struct Sink(Arc<Mutex<Vec<u8>>>);
+
+    impl Sink {
+        fn text(&self) -> String {
+            let bytes = self.0.lock().expect("sink lock");
+            String::from_utf8_lossy(&bytes).into_owned()
+        }
+    }
+
+    impl std::io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("sink lock").extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for Sink {
+        type Writer = Self;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    #[test]
+    fn a_launch_ticket_never_reaches_the_log() {
+        let sink = Sink::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_writer(sink.clone())
+            .with_ansi(false)
+            .finish();
+        let link = LaunchUri::parse(RECORDED_LINK).expect("the recorded link parses");
+
+        tracing::subscriber::with_default(subscriber, || {
+            super::log_link(Some(&link));
+            super::log_link(None);
+            tracing::debug!(link = ?link, "a link as the core Debug prints it");
+        });
+
+        let log = sink.text();
+        assert!(
+            log.contains("mode=\"play\""),
+            "the launch mode is logged: {log}"
+        );
+        assert!(
+            log.contains("home experience"),
+            "the home launch is logged: {log}"
+        );
+        assert!(log.contains("<redacted>"), "the link is redacted: {log}");
+        assert!(!log.contains(TICKET), "the ticket reached the log: {log}");
+        assert!(
+            !log.contains("gameinfo:"),
+            "the ticket field reached the log: {log}"
+        );
+    }
+}
