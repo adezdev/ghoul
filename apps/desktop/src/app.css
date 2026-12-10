@@ -292,6 +292,16 @@ textarea,
   background: transparent;
 }
 
+:root[data-backdrop="mica"] .window,
+:root[data-backdrop="acrylic"] .window {
+  background: transparent;
+}
+
+:root[data-backdrop="mica"] .content,
+:root[data-backdrop="acrylic"] .content {
+  background: var(--surface-base);
+}
+
 :root[data-maximized="true"] .window {
   border-color: transparent;
   border-radius: 0;
