@@ -13,6 +13,7 @@ use crate::source::{ClientVersion, DeploymentSource, SourceError};
 const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
+const STALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Base URLs for the deployment service.
 ///
@@ -110,6 +111,7 @@ fn normalize(base: &str) -> Result<String, SourceError> {
 pub struct RobloxSource {
     client: reqwest::Client,
     endpoints: Endpoints,
+    stall_timeout: Duration,
 }
 
 impl RobloxSource {
@@ -128,13 +130,52 @@ impl RobloxSource {
     ///
     /// Returns [`SourceError::Client`] if the HTTP client cannot be created.
     pub fn with_endpoints(endpoints: Endpoints) -> Result<Self, SourceError> {
+        Self::with_timeouts(endpoints, CONNECT_TIMEOUT, STALL_TIMEOUT)
+    }
+
+    /// Builds a source with explicit connect and stall timeouts.
+    ///
+    /// The stall timeout applies to a request that has not answered yet and
+    /// to every body chunk after the response starts. Tests use a short value
+    /// to drive a stalled transfer without waiting.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SourceError::Client`] if the HTTP client cannot be created.
+    pub fn with_timeouts(
+        endpoints: Endpoints,
+        connect_timeout: Duration,
+        stall_timeout: Duration,
+    ) -> Result<Self, SourceError> {
         let client = reqwest::Client::builder()
             .user_agent(concat!("ghoul/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(CONNECT_TIMEOUT)
+            .connect_timeout(connect_timeout)
             .timeout(REQUEST_TIMEOUT)
             .build()
             .map_err(SourceError::Client)?;
-        Ok(Self { client, endpoints })
+        Ok(Self {
+            client,
+            endpoints,
+            stall_timeout,
+        })
+    }
+
+    fn stalled(&self, url: &str) -> SourceError {
+        SourceError::Stalled {
+            url: url.to_string(),
+            seconds: self.stall_timeout.as_secs(),
+        }
+    }
+
+    async fn send(&self, url: &str) -> Result<reqwest::Response, SourceError> {
+        let response = tokio::time::timeout(self.stall_timeout, self.client.get(url).send())
+            .await
+            .map_err(|_| self.stalled(url))?
+            .map_err(|source| SourceError::Request {
+                url: url.to_string(),
+                source,
+            })?;
+        Ok(response)
     }
 
     /// Returns the configured endpoints.
@@ -143,15 +184,7 @@ impl RobloxSource {
     }
 
     async fn fetch(&self, url: &str) -> Result<Vec<u8>, SourceError> {
-        let response =
-            self.client
-                .get(url)
-                .send()
-                .await
-                .map_err(|source| SourceError::Request {
-                    url: url.to_string(),
-                    source,
-                })?;
+        let response = self.send(url).await?;
         if !response.status().is_success() {
             return Err(SourceError::Status {
                 url: url.to_string(),
@@ -166,9 +199,9 @@ impl RobloxSource {
                 url: url.to_string(),
             });
         }
-        response
-            .bytes()
+        tokio::time::timeout(self.stall_timeout, response.bytes())
             .await
+            .map_err(|_| self.stalled(url))?
             .map_err(|source| SourceError::Request {
                 url: url.to_string(),
                 source,
@@ -195,7 +228,7 @@ impl RobloxSource {
         let mut last_error = None;
         for base in &self.endpoints.cdn {
             let url = format!("{base}/{path}");
-            match self.client.get(&url).send().await {
+            match self.send(&url).await {
                 Ok(response) if response.status().is_success() => return Ok((url, response)),
                 Ok(response) => {
                     last_error = Some(SourceError::Status {
@@ -204,7 +237,7 @@ impl RobloxSource {
                     });
                 }
                 Err(source) => {
-                    last_error = Some(SourceError::Request { url, source });
+                    last_error = Some(source);
                 }
             }
         }
@@ -277,15 +310,17 @@ impl DeploymentSource for RobloxSource {
         let path = format!("{version}-{package}");
         async move {
             let (url, mut response) = self.open(&path).await?;
-            while let Some(chunk) =
-                response
-                    .chunk()
+            loop {
+                let next = tokio::time::timeout(self.stall_timeout, response.chunk())
                     .await
+                    .map_err(|_| self.stalled(&url))?
                     .map_err(|source| SourceError::Request {
                         url: url.clone(),
                         source,
-                    })?
-            {
+                    })?;
+                let Some(chunk) = next else {
+                    break;
+                };
                 sink.write_all(&chunk).await?;
             }
             Ok(())

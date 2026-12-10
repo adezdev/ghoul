@@ -286,7 +286,16 @@ impl<S: DeploymentSource> Installer<S> {
             packages_done: 0,
             packages_total: 0,
         });
+        tracing::info!(
+            channel = channel.as_str(),
+            "install: resolving client version"
+        );
         let client = self.source.client_version(channel).await?;
+        tracing::info!(
+            version = client.version(),
+            upload = client.upload().as_str(),
+            "install: version resolved"
+        );
         self.ensure(&client, progress).await
     }
 
@@ -304,6 +313,11 @@ impl<S: DeploymentSource> Installer<S> {
         let version_dir = self.layout.version_dir(client.upload());
         let marker = version_dir.join(COMPLETE_MARKER);
         if path_exists(&marker).await? {
+            tracing::info!(
+                version = client.version(),
+                path = %version_dir.display(),
+                "install: version is already complete"
+            );
             return Ok(Installation {
                 client: client.clone(),
                 path: version_dir,
@@ -327,8 +341,17 @@ impl<S: DeploymentSource> Installer<S> {
             .await
             .map_err(|source| InstallError::io(&downloads, source))?;
 
+        tracing::info!(
+            version = client.version(),
+            "install: loading package manifest"
+        );
         let manifest = self.source.package_manifest(client.upload()).await?;
         let total_bytes = manifest.total_compressed_size();
+        tracing::info!(
+            packages = manifest.packages().len(),
+            bytes = total_bytes,
+            "install: manifest loaded"
+        );
         let tracker = ProgressTracker::new(progress, total_bytes, manifest.packages().len());
         tracker.emit(InstallStage::Downloading);
 
@@ -343,15 +366,27 @@ impl<S: DeploymentSource> Installer<S> {
             })
             .buffer_unordered(self.options.concurrency.max(1));
         while let Some(result) = downloads.next().await {
-            result?;
+            if let Err(error) = result {
+                if matches!(error, InstallError::Cancelled) {
+                    cleanup_staging(&staging).await;
+                }
+                return Err(error);
+            }
             if self.options.is_cancelled() {
+                cleanup_staging(&staging).await;
                 return Err(InstallError::Cancelled);
             }
         }
         if self.options.is_cancelled() {
+            cleanup_staging(&staging).await;
             return Err(InstallError::Cancelled);
         }
 
+        tracing::info!(
+            version = client.version(),
+            path = %version_dir.display(),
+            "install: finalizing version"
+        );
         tracker.emit(InstallStage::Finishing);
         let marker = staging.join(COMPLETE_MARKER);
         fs::write(&marker, format!("{}\n", client.version()))
@@ -362,6 +397,11 @@ impl<S: DeploymentSource> Installer<S> {
             .map_err(|source| InstallError::io(&version_dir, source))?;
         self.remove_old_versions(&version_dir).await?;
         tracker.emit(InstallStage::Done);
+        tracing::info!(
+            version = client.version(),
+            path = %version_dir.display(),
+            "install: complete"
+        );
 
         Ok(Installation {
             client: client.clone(),
@@ -387,16 +427,28 @@ impl<S: DeploymentSource> Installer<S> {
             if attempt > 1 {
                 tokio::time::sleep(self.options.retry_delay).await;
             }
+            tracing::info!(
+                package = %package.name(),
+                attempt,
+                bytes = package.compressed_size(),
+                "install: package download started"
+            );
             match self
                 .attempt_package(version, package, &download_path, tracker)
                 .await
             {
                 Ok(()) => {
+                    tracing::info!(
+                        package = %package.name(),
+                        bytes = package.compressed_size(),
+                        "install: package verified"
+                    );
                     self.place_package(package, staging, &download_path).await?;
                     tracker.package_done();
                     return Ok(());
                 }
-                Err(error) if attempt < attempts => {
+                Err(InstallError::Cancelled) => return Err(InstallError::Cancelled),
+                Err(error) if attempt < attempts && !self.options.is_cancelled() => {
                     tracing::warn!(
                         package = %package.name(),
                         attempt,
@@ -428,6 +480,7 @@ impl<S: DeploymentSource> Installer<S> {
             .to_ascii_lowercase()
             .ends_with(".zip")
         {
+            tracing::info!(package = %package.name(), "install: extracting package");
             let zip = download_path.to_path_buf();
             let destination = staging.to_path_buf();
             let name = package.name().clone();
@@ -439,11 +492,13 @@ impl<S: DeploymentSource> Installer<S> {
             if let Err(error) = fs::remove_file(download_path).await {
                 tracing::debug!(package = %package.name(), %error, "could not remove package archive");
             }
+            tracing::info!(package = %package.name(), "install: package extracted");
         } else {
             let target = staging.join(package.name().as_str());
             fs::rename(download_path, &target)
                 .await
                 .map_err(|source| InstallError::io(&target, source))?;
+            tracing::info!(package = %package.name(), "install: package moved");
         }
         Ok(())
     }
@@ -458,10 +513,14 @@ impl<S: DeploymentSource> Installer<S> {
         let file = fs::File::create(download_path)
             .await
             .map_err(|source| InstallError::io(download_path, source))?;
-        let mut writer = DownloadWriter::new(file, tracker);
-        self.source
-            .download(version, package.name(), &mut writer)
-            .await?;
+        let mut writer = DownloadWriter::new(file, tracker, self.options.cancel.clone());
+        let download = self.source.download(version, package.name(), &mut writer);
+        tokio::select! {
+            result = download => result?,
+            () = wait_cancelled(self.options.cancel.clone()) => {
+                return Err(InstallError::Cancelled);
+            }
+        }
         writer
             .flush()
             .await
@@ -658,15 +717,17 @@ struct DownloadWriter<'w, 's, W> {
     hasher: Md5Context,
     written: u64,
     tracker: &'w ProgressTracker<'s>,
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl<'w, 's, W> DownloadWriter<'w, 's, W> {
-    fn new(inner: W, tracker: &'w ProgressTracker<'s>) -> Self {
+    fn new(inner: W, tracker: &'w ProgressTracker<'s>, cancel: Option<Arc<AtomicBool>>) -> Self {
         Self {
             inner,
             hasher: Md5Context::new(),
             written: 0,
             tracker,
+            cancel,
         }
     }
 
@@ -682,6 +743,16 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for DownloadWriter<'_, '_, W> {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
+        if this
+            .cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::SeqCst))
+        {
+            return Poll::Ready(Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "the install was cancelled",
+            )));
+        }
         match Pin::new(&mut this.inner).poll_write(cx, buf) {
             Poll::Ready(Ok(written)) => {
                 let chunk = buf.get(..written).unwrap_or_default();
@@ -701,6 +772,27 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for DownloadWriter<'_, '_, W> {
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         Pin::new(&mut self.get_mut().inner).poll_shutdown(cx)
+    }
+}
+
+async fn wait_cancelled(cancel: Option<Arc<AtomicBool>>) {
+    let Some(flag) = cancel else {
+        std::future::pending::<()>().await;
+        return;
+    };
+    while !flag.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+async fn cleanup_staging(staging: &Path) {
+    tracing::info!(path = %staging.display(), "install: cancelled; removing partial files");
+    match fs::remove_dir_all(staging).await {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            tracing::warn!(%error, path = %staging.display(), "could not remove partial files");
+        }
     }
 }
 

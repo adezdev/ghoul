@@ -121,6 +121,14 @@ pub enum SourceError {
         /// The HTTP status code.
         status: u16,
     },
+    /// A request or body stopped making progress.
+    #[error("transfer from {url} stalled for {seconds} seconds")]
+    Stalled {
+        /// The requested URL.
+        url: String,
+        /// The stall timeout in seconds.
+        seconds: u64,
+    },
     /// A text response is larger than expected.
     #[error("response from {url} is too large")]
     TooLarge {
