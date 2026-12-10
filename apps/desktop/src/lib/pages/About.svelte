@@ -46,6 +46,8 @@
     switch (update.status) {
       case "checking":
         return "Checking for a newer release.";
+      case "unpublished":
+        return "No updates published";
       case "available":
         return `Version ${update.version ?? ""} is available. It installs on the next start.`;
       case "downloading":

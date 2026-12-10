@@ -85,6 +85,13 @@
         title="About Ghoul"
         onclick={() => app.setPage("about")}
       />
+      {#if view.appUpdate.status === "unpublished"}
+        <StatusItem
+          label="No updates published"
+          title="Ghoul update status"
+          onclick={() => app.setPage("about")}
+        />
+      {/if}
       <StatusItem
         label={view.channel}
         dot={false}

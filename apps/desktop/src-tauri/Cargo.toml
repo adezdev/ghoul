@@ -28,12 +28,13 @@ ghoul-core = { path = "../../../crates/ghoul-core" }
 ghoul-deploy = { path = "../../../crates/ghoul-deploy" }
 ghoul-platform = { path = "../../../crates/ghoul-platform" }
 ghoul-presence = { path = "../../../crates/ghoul-presence" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-updater = "2"
+tauri-plugin-updater = "2.14.1"
 thiserror = "2"
 tokio = { version = "1", features = ["time"] }
 tracing = "0.1"
@@ -43,6 +44,7 @@ ts-rs = "11"
 window-vibrancy = "0.6"
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 tempfile = "3"
 
 [lints]

@@ -109,6 +109,8 @@ pub(crate) enum UpdateStatus {
     Idle,
     /// A check is running.
     Checking,
+    /// No application update has been published.
+    Unpublished,
     /// The installed version is current.
     Current,
     /// A newer version is available.
