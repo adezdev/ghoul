@@ -9,7 +9,7 @@ export default [
   ...svelte.configs["flat/recommended"],
   {
     languageOptions: {
-      globals: { ...globals.browser },
+      globals: { ...globals.browser, __GHOUL_FIXTURE__: "readonly" },
     },
   },
   {

@@ -78,6 +78,24 @@ export class AppStore {
   }
 
   async init(): Promise<void> {
+    if (__GHOUL_FIXTURE__) {
+      const fixture = await import("./fixture");
+      const state = fixture.fixtureState();
+      if (state) {
+        this.view = state.view;
+        this.versions = state.versions;
+        this.log = state.log;
+        this.page = state.page;
+        this.navCollapsed = state.view.rail === "collapsed";
+        this.launching = state.launching;
+        this.progress = state.progress;
+        this.throughput = state.throughput;
+        applyAppearance(state.view);
+        this.booting = false;
+        return;
+      }
+    }
+
     if (!isTauri()) {
       if (import.meta.env.DEV) {
         const demo = await import("./demo");

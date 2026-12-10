@@ -7,6 +7,36 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}
 
 use crate::state::AppState;
 
+/// Debug-only query for the UI fixture build. Release builds compile this out
+/// and never read the environment variables.
+fn fixture_query() -> String {
+    #[cfg(debug_assertions)]
+    {
+        let mut parts = Vec::new();
+        for (key, var) in [
+            ("fixture", "GHOUL_UI_FIXTURE"),
+            ("theme", "GHOUL_UI_THEME"),
+            ("page", "GHOUL_UI_PAGE"),
+        ] {
+            if let Ok(value) = std::env::var(var) {
+                let clean: String = value
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                    .collect();
+                if !clean.is_empty() {
+                    parts.push(format!("{key}={clean}"));
+                }
+            }
+        }
+        if parts.is_empty() {
+            return String::new();
+        }
+        format!("&{}", parts.join("&"))
+    }
+    #[cfg(not(debug_assertions))]
+    String::new()
+}
+
 /// Opens the home window, creating it when the webview was destroyed.
 pub(crate) fn show_main(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window("main") {
@@ -15,7 +45,13 @@ pub(crate) fn show_main(app: &AppHandle) -> tauri::Result<()> {
         window.set_focus()?;
         return Ok(());
     }
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let fixture = fixture_query();
+    let entry = if fixture.is_empty() {
+        "index.html".to_string()
+    } else {
+        format!("index.html?{}", &fixture[1..])
+    };
+    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(entry.into()))
         .title("Ghoul")
         .inner_size(1000.0, 680.0)
         .min_inner_size(860.0, 560.0)
@@ -36,10 +72,11 @@ pub(crate) fn show_splash(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     if let Some(old) = app.get_webview_window("splash") {
         old.destroy()?;
     }
+    let fixture = fixture_query();
     let window = WebviewWindowBuilder::new(
         app,
         "splash",
-        WebviewUrl::App("index.html?view=splash".into()),
+        WebviewUrl::App(format!("index.html?view=splash{fixture}").into()),
     )
     .title("Ghoul")
     .inner_size(420.0, 244.0)
