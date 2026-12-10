@@ -5,6 +5,9 @@ Ghoul is one executable with three entry paths: a URI launch from the
 `--install` and `--uninstall` maintenance commands. A named mutex keeps one
 instance alive. A second instance forwards its URI over a named pipe and exits.
 
+On December 10, 2026, the repository history was rewritten once to correct the
+commit identity before any published release or third-party use.
+
 ## Crates
 
 ```
