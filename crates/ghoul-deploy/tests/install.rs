@@ -269,6 +269,29 @@ async fn rejects_a_corrupt_package() {
 }
 
 #[tokio::test]
+async fn stops_before_install_when_cancelled() {
+    let fake = fake(&[("content-sky.zip", "sky")]);
+    let temp = tempfile::tempdir().expect("temp dir");
+    let layout = Layout::new(temp.path().join("Ghoul"));
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let installer = Installer::with_options(
+        fake,
+        layout.clone(),
+        InstallOptions {
+            cancel: Some(cancel),
+            ..InstallOptions::default()
+        },
+    );
+    let error = installer
+        .install(&Channel::live(), &ghoul_deploy::NoProgress)
+        .await
+        .expect_err("cancelled install fails");
+    assert!(matches!(error, InstallError::Cancelled));
+    let version = VersionHash::new(VERSION).expect("hash");
+    assert!(!layout.version_dir(&version).exists());
+}
+
+#[tokio::test]
 async fn rejects_zip_slip_entries() {
     let archive = zip_with(&[("../escape.txt", "bad")]);
     let package_name = package("content-sky.zip");

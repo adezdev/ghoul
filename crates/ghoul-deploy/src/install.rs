@@ -3,7 +3,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -80,7 +81,7 @@ impl Layout {
 /// let options = InstallOptions::default();
 /// assert_eq!(options.concurrency, 4);
 /// ```
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct InstallOptions {
     /// Maximum number of packages that download at the same time.
     pub concurrency: usize,
@@ -88,6 +89,16 @@ pub struct InstallOptions {
     pub retries: u32,
     /// Delay between attempts for one package.
     pub retry_delay: Duration,
+    /// Set by the caller to stop before the next package or rename.
+    pub cancel: Option<Arc<AtomicBool>>,
+}
+
+impl InstallOptions {
+    fn is_cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::SeqCst))
+    }
 }
 
 impl Default for InstallOptions {
@@ -96,6 +107,7 @@ impl Default for InstallOptions {
             concurrency: 4,
             retries: 2,
             retry_delay: Duration::from_millis(500),
+            cancel: None,
         }
     }
 }
@@ -264,6 +276,9 @@ impl<S: DeploymentSource> Installer<S> {
         channel: &Channel,
         progress: &dyn ProgressSink,
     ) -> Result<Installation, InstallError> {
+        if self.options.is_cancelled() {
+            return Err(InstallError::Cancelled);
+        }
         progress.update(&InstallProgress {
             stage: InstallStage::Resolving,
             downloaded_bytes: 0,
@@ -297,6 +312,9 @@ impl<S: DeploymentSource> Installer<S> {
             });
         }
 
+        if self.options.is_cancelled() {
+            return Err(InstallError::Cancelled);
+        }
         let versions_root = self.layout.versions_dir();
         fs::create_dir_all(&versions_root)
             .await
@@ -326,6 +344,12 @@ impl<S: DeploymentSource> Installer<S> {
             .buffer_unordered(self.options.concurrency.max(1));
         while let Some(result) = downloads.next().await {
             result?;
+            if self.options.is_cancelled() {
+                return Err(InstallError::Cancelled);
+            }
+        }
+        if self.options.is_cancelled() {
+            return Err(InstallError::Cancelled);
         }
 
         tracker.emit(InstallStage::Finishing);
@@ -357,6 +381,9 @@ impl<S: DeploymentSource> Installer<S> {
         let download_path = staging.join("downloads").join(package.name().as_str());
         let attempts = self.options.retries.saturating_add(1);
         for attempt in 1..=attempts {
+            if self.options.is_cancelled() {
+                return Err(InstallError::Cancelled);
+            }
             if attempt > 1 {
                 tokio::time::sleep(self.options.retry_delay).await;
             }
@@ -555,6 +582,9 @@ pub enum InstallError {
         /// The task error message.
         message: String,
     },
+    /// The caller stopped the install. A partial staging directory may remain.
+    #[error("the install was cancelled")]
+    Cancelled,
 }
 
 impl InstallError {
