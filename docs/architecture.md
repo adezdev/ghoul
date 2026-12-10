@@ -183,6 +183,25 @@ restarts Ghoul. Stale packages are removed when the endpoint reports no
 update. The private signing key stays outside the repository; see
 `docs/updater.md`.
 
+## Release tags
+
+A release tag names one commit for good. `cargo xtask check` walks every local
+`vX.Y.Z` tag and reads its files from the tagged commit, not from the working
+tree. The workspace version in `Cargo.toml`, the version in the root
+`package.json`, `apps/desktop/package.json` and
+`apps/desktop/src-tauri/tauri.conf.json`, and the top `CHANGELOG.md` entry must
+all equal `X.Y.Z`. A version file that the tagged commit does not have, such as
+the desktop manifest in v0.1.0, is skipped.
+
+The same check proves that no tag was moved. New tags carry the release commit
+in their message (`commit <id>`), and `cargo xtask release` writes the tag's
+object id and commit to `target/tags.json`, which is not committed. A tag whose
+object id or commit differs from the record, or from the commit in its message,
+fails the gate. A tag seen for the first time is recorded as a baseline.
+
+The rule is that tags are never moved after they are pushed. To fix a bad
+release, cut a new version.
+
 ## Settings
 
 The settings window edits the versioned TOML file through the desktop state.

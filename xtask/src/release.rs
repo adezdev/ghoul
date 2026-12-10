@@ -72,13 +72,14 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         &["commit", "--no-verify", "-m", &message],
         &[],
     )?;
-    crate::run_tool(
-        &root,
-        "git",
-        &["tag", "-a", &format!("v{next}"), "-m", &format!("v{next}")],
-        &[],
-    )?;
-    tracing::info!(version = %next, "released locally");
+    let commit = crate::git_output(&root, &["rev-parse", "HEAD"])?
+        .trim()
+        .to_string();
+    let name = format!("v{next}");
+    let message = crate::tags::message(&next, &commit);
+    crate::run_tool(&root, "git", &["tag", "-a", &name, "-m", &message], &[])?;
+    crate::tags::record(&root, &name)?;
+    tracing::info!(version = %next, %commit, "released locally");
     Ok(())
 }
 

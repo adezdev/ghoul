@@ -174,6 +174,11 @@ Applies to code, comments, docs, UI copy and commit messages.
   and an in-process version check run before the commit.
 - Cut a release after each phase that adds user-visible functionality. Tags
   stay local unless the user asks otherwise.
+- Tags are never moved after they are pushed. The release tag message records
+  the commit it names, and `target/tags.json` records the tag object id. The
+  gate fails if a tag or its commit no longer matches the record or the
+  version files at that commit. To fix a bad release, cut a new version; do not
+  re-point the old tag.
 - Update bundles are signed with the local key described in
   `docs/updater.md`. Never commit the key, its password, or a signature file.
 
@@ -197,7 +202,8 @@ Behavior that was not observed is reported as unverified.
 
 - Push, add a remote, open a PR, or touch CI secrets. Releases and tags stay
   local unless the user asks.
-- Amend or rewrite published history.
+- Amend or rewrite published history, or move, delete or re-create a release
+  tag after it is pushed.
 - Add attribution: `Co-authored-by`, `Signed-off-by`, "Generated with", tool
   names, or any mention of AI, an assistant, Claude, Codex or a model, in
   commits, code, comments, docs, headers, metadata or config.

@@ -11,6 +11,7 @@ mod build;
 mod ci;
 mod commit;
 mod release;
+mod tags;
 mod version;
 
 fn main() -> Result<()> {
@@ -46,7 +47,7 @@ fn help() {
     tracing::info!("usage: cargo xtask <command>");
     tracing::info!("  ci        run the full gate");
     tracing::info!("  build     build desktop artifacts: --profile debug|release|all");
-    tracing::info!("  check     check version locations, lockfile and changelog");
+    tracing::info!("  check     check version locations, lockfile, changelog and release tags");
     tracing::info!("  release   cut a local release; optional --level auto|patch|minor|major");
     tracing::info!("  setup     set core.hooksPath to .githooks");
     tracing::info!("  hook      run a git hook check");
@@ -106,6 +107,17 @@ fn run_quiet(root: &Path, program: &str, args: &[&str]) -> Result<()> {
         bail!("{program} {} failed", args.join(" "));
     }
     Ok(())
+}
+
+fn git_succeeds(root: &Path, args: &[&str]) -> Result<bool> {
+    let status = Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .context("run git")?;
+    Ok(status.success())
 }
 
 fn git_output(root: &Path, args: &[&str]) -> Result<String> {

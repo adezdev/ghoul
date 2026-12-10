@@ -31,7 +31,8 @@ pub(crate) fn current(root: &Path) -> Result<Version> {
     workspace_version(&text).context("Cargo.toml has no valid [workspace.package] version")
 }
 
-fn workspace_version(text: &str) -> Option<Version> {
+/// Returns the `[workspace.package]` version in a manifest.
+pub(crate) fn workspace_version(text: &str) -> Option<Version> {
     let mut in_section = false;
     for line in text.lines() {
         let trimmed = line.trim();
@@ -88,13 +89,18 @@ fn set_workspace_version(text: &str, version: &Version) -> Result<String> {
 
 fn json_version(path: &Path) -> Result<Version> {
     let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+    json_version_from(&text, &path.display().to_string())
+}
+
+/// Reads the `version` field of a JSON file from its text.
+pub(crate) fn json_version_from(text: &str, label: &str) -> Result<Version> {
     let value: serde_json::Value =
-        serde_json::from_str(&text).with_context(|| format!("parse {}", path.display()))?;
+        serde_json::from_str(text).with_context(|| format!("parse {label}"))?;
     let version = value
         .get("version")
         .and_then(serde_json::Value::as_str)
-        .with_context(|| format!("{} has no string version", path.display()))?;
-    Version::parse(version).with_context(|| format!("{} version is not semver", path.display()))
+        .with_context(|| format!("{label} has no string version"))?;
+    Version::parse(version).with_context(|| format!("{label} version is not semver"))
 }
 
 fn write_json_version(path: &Path, old: &Version, new: &Version) -> Result<()> {
@@ -111,7 +117,7 @@ fn write_json_version(path: &Path, old: &Version, new: &Version) -> Result<()> {
     fs::write(path, updated).with_context(|| format!("write {}", path.display()))
 }
 
-fn changelog_top(text: &str) -> Option<Version> {
+pub(crate) fn changelog_top(text: &str) -> Option<Version> {
     for line in text.lines() {
         let Some(rest) = line.trim_start().strip_prefix("## [") else {
             continue;
@@ -185,6 +191,7 @@ pub(crate) fn check() -> Result<()> {
         bail!("top changelog entry is {top}, workspace is {version}");
     }
 
+    crate::tags::check()?;
     tracing::info!(%version, "versions consistent");
     Ok(())
 }
