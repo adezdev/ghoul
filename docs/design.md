@@ -123,8 +123,9 @@ Light, Dark and High contrast are token sets on `data-theme`. System follows `pr
 
 `docs/screenshots/` holds 1000 by 680 captures of the real portable window
 at 100% scale on a bright desktop background, in light and dark, plus the
-empty Home state, High contrast and the launch splash at 420 by 244. The
-Mica tint over the wallpaper is visible behind the translucent page surfaces.
+empty Home state, High contrast and the launch splash at 420 by 244. Mica
+depends on Windows transparency effects; when they are disabled, the captures
+show the solid fallback.
 
 ## Voidstrap parity
 
