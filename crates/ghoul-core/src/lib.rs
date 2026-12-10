@@ -19,7 +19,7 @@ pub mod manifest;
 pub mod settings;
 pub mod types;
 
-pub use launch::{LaunchUri, LaunchUriError};
+pub use launch::{APP_LAUNCH_URI, LaunchUri, LaunchUriError, client_arguments};
 pub use manifest::{ManifestError, Package, PackageManifest, parse_manifest};
 pub use settings::{Settings, SettingsError, Startup};
 pub use types::{

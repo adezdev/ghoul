@@ -1,9 +1,45 @@
 //! Parser for `roblox-player:` launch URIs.
 
+use std::ffi::OsString;
 use std::fmt;
 
 const SCHEME: &str = "roblox-player:";
 const MAX_FIELDS: usize = 64;
+
+/// The link that opens the client's home experience when there is no game.
+///
+/// Verified on 2026-12-10 with client 0.750.0.7502041: the client opens its
+/// home experience and stays running. The form matches what the Roblox web
+/// site sends to the protocol handler. See `docs/architecture.md`.
+pub const APP_LAUNCH_URI: &str = "roblox-player:1+launchmode:app";
+
+/// Returns the arguments that start the client.
+///
+/// A game link is passed unchanged, because the client parses the URI itself.
+/// Without a link the client receives [`APP_LAUNCH_URI`], which opens its home
+/// experience. A launch with no argument at all can exit instead of showing
+/// the home experience, so Ghoul always passes one.
+///
+/// The returned arguments may contain a launch ticket. Never log them.
+///
+/// # Examples
+///
+/// ```
+/// use std::ffi::OsString;
+///
+/// use ghoul_core::launch::{APP_LAUNCH_URI, LaunchUri, client_arguments};
+///
+/// assert_eq!(client_arguments(None), vec![OsString::from(APP_LAUNCH_URI)]);
+/// let link = LaunchUri::parse("roblox-player:1+launchmode:play").expect("valid URI");
+/// assert_eq!(client_arguments(Some(&link)).len(), 1);
+/// ```
+#[must_use]
+pub fn client_arguments(uri: Option<&LaunchUri>) -> Vec<OsString> {
+    match uri {
+        Some(uri) => vec![OsString::from(uri.to_uri())],
+        None => vec![OsString::from(APP_LAUNCH_URI)],
+    }
+}
 
 /// A parsed `roblox-player:` launch URI.
 ///
@@ -229,9 +265,11 @@ pub enum LaunchUriError {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+
     use proptest::prelude::*;
 
-    use super::{LaunchUri, LaunchUriError};
+    use super::{APP_LAUNCH_URI, LaunchUri, LaunchUriError, client_arguments};
 
     const SAMPLE: &str = "roblox-player:1+launchmode:play+gameinfo:secretvalue+launchtime:1700000000000+placelauncherurl:https%3A%2F%2Fassetgame.roblox.com%2Fgame%2Fplacelauncher.ashx+robloxLocale:en_us+gameLocale:en_us";
 
@@ -297,6 +335,14 @@ mod tests {
     #[test]
     fn accepts_case_insensitive_scheme() {
         assert!(LaunchUri::parse("ROBLOX-PLAYER:1+launchmode:play").is_ok());
+    }
+
+    #[test]
+    fn a_launch_without_a_game_opens_the_home_experience() {
+        assert_eq!(client_arguments(None), vec![OsString::from(APP_LAUNCH_URI)]);
+        let parsed = LaunchUri::parse(APP_LAUNCH_URI).expect("the app link parses");
+        assert_eq!(parsed.launch_mode(), Some("app"));
+        assert!(parsed.game_info().is_none());
     }
 
     proptest! {

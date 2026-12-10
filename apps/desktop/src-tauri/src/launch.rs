@@ -1,13 +1,13 @@
 //! Install and launch pipeline for the desktop app.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ghoul_core::LaunchUri;
 use ghoul_core::types::Channel;
+use ghoul_core::{LaunchUri, client_arguments};
 use ghoul_deploy::install::{
     InstallError, InstallOptions, InstallProgress, InstallStage, Installation, Installer, Layout,
     ProgressSink,
@@ -282,15 +282,15 @@ async fn run(
     start_client: bool,
     presentation: Presentation,
 ) -> Result<(), LaunchError> {
+    let link = uri.map(LaunchUri::parse).transpose()?;
     let mut channel = default_channel;
-    if let Some(text) = uri {
-        let parsed = LaunchUri::parse(text)?;
-        if let Some(value) = parsed.field("channel").filter(|value| !value.is_empty()) {
-            match Channel::new(value) {
-                Ok(chosen) => channel = chosen,
-                Err(error) => {
-                    tracing::warn!(%error, "ignored an invalid channel in the launch link");
-                }
+    if let Some(link) = &link
+        && let Some(value) = link.field("channel").filter(|value| !value.is_empty())
+    {
+        match Channel::new(value) {
+            Ok(chosen) => channel = chosen,
+            Err(error) => {
+                tracing::warn!(%error, "ignored an invalid channel in the launch link");
             }
         }
     }
@@ -342,9 +342,11 @@ async fn run(
                 total: 0,
             },
         );
-        let arguments: Vec<&OsStr> = uri.map(|text| vec![OsStr::new(text)]).unwrap_or_default();
+        log_link(link.as_ref());
+        let arguments = client_arguments(link.as_ref());
+        let borrowed: Vec<&OsStr> = arguments.iter().map(OsString::as_os_str).collect();
         tracing::info!(%version, path = %executable.display(), "launch: starting the client");
-        let child = ghoul_platform::launch_client(&executable, &arguments)?;
+        let child = ghoul_platform::launch_client(&executable, &borrowed)?;
         tracing::info!(%version, path = %executable.display(), "client started");
         {
             let state = app.state::<AppState>();
@@ -492,6 +494,21 @@ impl ProgressSink for WebProgress {
             *state = Some((next.clone(), now));
         }
         emit(&self.app, next);
+    }
+}
+
+/// Logs how the client is started without writing a launch ticket.
+///
+/// The link carries a ticket for a game launch, so only the launch mode is
+/// logged, and the client arguments are never written to the log.
+fn log_link(link: Option<&LaunchUri>) {
+    if let Some(link) = link {
+        tracing::info!(
+            mode = link.launch_mode().unwrap_or("none"),
+            "launch: starting the client for a game link"
+        );
+    } else {
+        tracing::info!("launch: starting the client on its home experience");
     }
 }
 
